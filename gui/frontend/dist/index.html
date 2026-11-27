@@ -33,7 +33,7 @@
     root.dataset.mode = mode === "auto" ? (systemLight ? "light" : "dark") : mode;
   })();
 </script>
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -173,7 +173,13 @@
   <div class="modal-card stack">
     <h2>Настройки</h2>
     <div class="info-grid">
-      <span>Файл хранилища</span><code id="settingsPath"></code>
+      <span>Файл хранилища</span>
+      <span class="info-value">
+        <code id="settingsPath"></code>
+        <button id="copyPathBtn" class="info-copy" type="button" title="Копировать путь" aria-label="Копировать путь">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+        </button>
+      </span>
       <span>Провайдер</span><strong id="settingsProvider"></strong>
       <span>Версия</span><span id="settingsVersion"></span>
     </div>
@@ -289,6 +295,6 @@
     }, 8000);
   })();
 </script>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@ export const api = {
 	setFavorite: (name, favorite) => call(`${SERVICE}.SetFavorite`, name, favorite),
 	favorites: () => call(`${SERVICE}.Favorites`),
 	copyCode: (name) => call(`${DESKTOP}.CopyCode`, name),
+	copyText: (text) => call(`${DESKTOP}.CopyText`, text),
 	rekey: (target, passphrase) => call(`${SERVICE}.Rekey`, target, passphrase),
 	saveExport: (passphrase) => call(`${DESKTOP}.SaveExport`, passphrase),
 	chooseImport: (passphrase) => call(`${DESKTOP}.ChooseImport`, passphrase),

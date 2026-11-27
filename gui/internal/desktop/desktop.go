@@ -50,6 +50,15 @@ func (d *Desktop) CopyCode(name string) (service.CopyResult, error) {
 	return result, nil
 }
 
+// CopyText puts arbitrary text (such as the vault path) on the clipboard.
+func (d *Desktop) CopyText(text string) error {
+	if d.app == nil {
+		return errors.New("приложение ещё не готово")
+	}
+	d.app.Clipboard.SetText(text)
+	return nil
+}
+
 func (d *Desktop) SaveExport(passphrase string) (string, error) {
 	if d.app == nil {
 		return "", errors.New("приложение ещё не готово")

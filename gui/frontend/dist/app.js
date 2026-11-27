@@ -1,4 +1,4 @@
-import { api, Events } from "./bindings.js?v=8";
+import { api, Events } from "./bindings.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
@@ -566,6 +566,20 @@ async function lockVault() {
   }
 }
 
+async function copyVaultPath() {
+  const path = $("settingsPath")?.textContent || "";
+  if (!path) {
+    showToast("Путь к хранилищу неизвестен.", "error");
+    return;
+  }
+  try {
+    await api.copyText(path);
+    showToast("Путь скопирован.");
+  } catch (err) {
+    showToast(`Не удалось скопировать путь: ${errorText(err)}`, "error");
+  }
+}
+
 function openSettings() {
   const status = state.status || {};
   $("settingsPath").textContent = status.path || "";
@@ -760,6 +774,7 @@ function wireEvents() {
   $("titlebarCloseBtn")?.addEventListener("click", closeWindow);
   $("lockBtn")?.addEventListener("click", lockVault);
   $("settingsBtn")?.addEventListener("click", openSettings);
+  $("copyPathBtn")?.addEventListener("click", copyVaultPath);
   $("settingsCloseBtn")?.addEventListener("click", () => closeDialog($("settingsDialog")));
   $("themeSelect")?.addEventListener("change", (event) => applyTheme(event.target.value, currentThemeMode()));
   $("themeModeBtn")?.addEventListener("click", cycleThemeMode);

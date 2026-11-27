@@ -364,6 +364,9 @@ body {
   font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  /* Treat the window like a native app: no accidental text selection. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hidden {
@@ -534,6 +537,9 @@ textarea {
   color: var(--text);
   font: inherit;
   transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  /* Form controls stay selectable so editing works normally. */
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 textarea {
@@ -1105,6 +1111,55 @@ dialog.modal::backdrop {
   overflow-wrap: anywhere;
   color: var(--text);
   font-size: 12px;
+}
+
+/* Vault path with its copy button. */
+.info-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.info-value code {
+  min-width: 0;
+}
+
+.info-copy {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.info-copy:hover {
+  border-color: var(--line);
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.info-copy:active {
+  transform: none;
+}
+
+.info-copy:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+
+.info-copy svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .row {
