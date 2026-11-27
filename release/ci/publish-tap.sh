@@ -19,6 +19,22 @@ TAP_VER="${TAP_VER:-$(tap_ver "$VERSION" "$REV")}"
 WITH_GUI="${WITH_GUI:-1}"
 [ -n "${TAP_GITHUB_TOKEN:-}" ] || { echo "нет TAP_GITHUB_TOKEN" >&2; exit 1; }
 
+# Токен не подставляем в URL: git печатает адрес remote в сообщениях об
+# ошибках, и токен утёк бы в логи CI. GIT_ASKPASS отдаёт его только git-у.
+export TAP_GITHUB_TOKEN
+ASKPASS="$(mktemp "${TMPDIR:-/tmp}/2fa-askpass.XXXXXX")"
+cleanup_askpass() { rm -f "$ASKPASS"; }
+trap cleanup_askpass EXIT
+cat > "$ASKPASS" <<'EOF'
+#!/bin/sh
+case "${1:-}" in
+  *[Uu]sername*) printf '%s\n' "x-access-token" ;;
+  *) printf '%s\n' "$TAP_GITHUB_TOKEN" ;;
+esac
+EOF
+chmod 700 "$ASKPASS"
+export GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0
+
 TAP_DIST="$REL_ROOT/tap/dist"
 rm -rf "$TAP_DIST"
 mkdir -p "$TAP_DIST"
@@ -48,9 +64,7 @@ ssh $SSH_ARGS "$REPO_HOST" 2fa-prune-tap
 TAP_CLONE="${TAP_CLONE:-$REL_ROOT/.work/tap-repo}"
 rm -rf "$TAP_CLONE"
 mkdir -p "$(dirname "$TAP_CLONE")"
-git clone --depth 1 \
-  "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/${TAP_REPO_SLUG}.git" \
-  "$TAP_CLONE"
+git clone --depth 1 "https://github.com/${TAP_REPO_SLUG}.git" "$TAP_CLONE" < /dev/null
 export TAP_REPO="$TAP_CLONE"
 
 "$REL_ROOT/tap/update-formula.sh" "$TAP_VER"
@@ -66,6 +80,6 @@ fi
 if ! git diff --cached --quiet; then
   git -c user.name="2fa-ci" -c user.email="dev@2fa.invalid" \
     commit -m "2fa $TAP_VER"
-  git push origin HEAD
+  git push origin HEAD < /dev/null
 fi
 echo "tap: опубликовано $TAP_VER"
