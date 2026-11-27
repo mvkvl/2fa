@@ -24,6 +24,12 @@ func New(app *application.App, svc *service.Service, window application.Window, 
 	return &Desktop{app: app, svc: svc, window: window, onChange: onChange}
 }
 
+// SetWindow updates the window used for dialogs and close requests.
+// It is needed when the main window is recreated (Wayland).
+func (d *Desktop) SetWindow(window application.Window) {
+	d.window = window
+}
+
 // RefreshTray is called by the frontend after state-changing operations.
 func (d *Desktop) RefreshTray() {
 	if d.onChange != nil {

@@ -10,7 +10,6 @@ import (
 	"github.com/mvkvl/2fa/internal/core"
 	"github.com/mvkvl/2fa/internal/service"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
@@ -89,40 +88,25 @@ func main() {
 		},
 	})
 
-	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:          "main",
-		Title:         "2fa",
-		Width:         660,
-		Height:        780,
-		MinWidth:      560,
-		MinHeight:     600,
-		DisableResize: true,
-		// The frontend draws its own title bar and close button.
-		Frameless:        true,
-		Hidden:           !showWindow,
-		URL:              "/",
-		BackgroundColour: application.NewRGB(15, 21, 28),
-	})
+	selectedWindow.wails = wailsApp
+	window := selectedWindow.createWindow(!showWindow)
 
 	desk := desktop.New(wailsApp, svc, window, selectedWindow.rebuildTray)
-	selectedWindow.wails = wailsApp
 	selectedWindow.window = window
 	selectedWindow.desktop = desk
 	selectedWindow.trayUnlocked = trayUnlockedIcon
 	selectedWindow.trayLocked = trayLockedIcon
 	wailsApp.RegisterService(application.NewService(desk))
 
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
-		window.Hide()
-		setMacOSActivationPolicy(false)
-	})
-
 	selectedWindow.setupTray()
 	selectedWindow.startVaultWatcher()
 	if showWindow {
 		selectedWindow.showWindow()
 	}
+
+	// earlyDispatch jobs run once Run has a native main loop. Until then
+	// InvokeSync would block, so window workspace tweaks stay disabled.
+	application.InvokeAsync(func() { selectedWindow.ready.Store(true) })
 
 	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)

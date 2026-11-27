@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/mvkvl/2fa/gui/internal/desktop"
 	"github.com/mvkvl/2fa/internal/core"
 	"github.com/mvkvl/2fa/internal/service"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 type App struct {
@@ -21,6 +23,9 @@ type App struct {
 	trayUnlocked []byte
 	trayLocked   []byte
 	watcher      *vaultWatcher
+	// ready is set once Wails has a main loop. Before that, InvokeSync would
+	// block forever, so platform window tweaks must be skipped.
+	ready atomic.Bool
 }
 
 func (a *App) startVaultWatcher() {
@@ -63,12 +68,60 @@ func (a *App) setupTray() {
 }
 
 func (a *App) showWindow() {
+	// На Wayland у приложения нет API для переноса окна между рабочими
+	// столами. Вместо этого окно уничтожается при закрытии и создаётся
+	// заново при открытии — композитор размещает новое окно на текущем столе.
+	if windowNeedsRecreateOnHide() && a.window == nil {
+		a.window = a.createWindow(false)
+		if a.desktop != nil {
+			a.desktop.SetWindow(a.window)
+		}
+	}
 	if a.window == nil {
 		return
+	}
+	if a.ready.Load() {
+		moveWindowToCurrentDesktop(a.window)
 	}
 	setMacOSActivationPolicy(true)
 	a.window.Show()
 	a.window.Focus()
+}
+
+func (a *App) createWindow(hidden bool) *application.WebviewWindow {
+	window := a.wails.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:          "main",
+		Title:         "2fa",
+		Width:         660,
+		Height:        780,
+		MinWidth:      560,
+		MinHeight:     600,
+		DisableResize: true,
+		// The frontend draws its own title bar and close button.
+		Frameless:        true,
+		Hidden:           hidden,
+		URL:              "/",
+		BackgroundColour: application.NewRGB(15, 21, 28),
+	})
+
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if windowNeedsRecreateOnHide() {
+			a.forgetWindow()
+			return // не отменяем закрытие: Wails уничтожит окно
+		}
+		e.Cancel()
+		window.Hide()
+		setMacOSActivationPolicy(false)
+	})
+
+	return window
+}
+
+func (a *App) forgetWindow() {
+	a.window = nil
+	if a.desktop != nil {
+		a.desktop.SetWindow(nil)
+	}
 }
 
 func (a *App) updateTrayIcon(status service.Status) {

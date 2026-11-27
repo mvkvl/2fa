@@ -103,6 +103,11 @@ if [ "$GOOS" = "linux" ]; then
 		echo "build-gui.sh: не найдены заголовки WebKitGTK 6.0 (установите libwebkitgtk-6.0-dev)" >&2
 		exit 1
 	fi
+	# Перемещение окна между desks на X11 использует EWMH через Xlib.
+	if ! pkg-config --exists x11; then
+		echo "build-gui.sh: не найдены заголовки X11 (установите libx11-dev)" >&2
+		exit 1
+	fi
 fi
 
 if [[ "$OUTPUT" != /* ]]; then

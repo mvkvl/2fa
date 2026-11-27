@@ -72,6 +72,8 @@ GOOS=darwin GOARCH=arm64 ./build-gui.sh -o gui/build/bin/2fa-darwin-arm64
 
 Скрипт собирает Go-бинарник. Упаковка в `.app`, `.deb` и архивы выполняется релизными скриптами в `release/`; Wails CLI для этого не требуется.
 
+Окно по клику в трее открывается на текущем рабочем столе: на macOS используется `NSWindowCollectionBehaviorMoveToActiveSpace`, на X11 — EWMH `_NET_WM_DESKTOP`, на Windows — `IVirtualDesktopManager`. На Wayland у приложения нет API для переноса окна между рабочими столами, поэтому окно пересоздаётся при открытии; состояние интерфейса при этом сбрасывается, но vault остаётся разблокированным.
+
 Возможности GUI:
 
 - menubar/tray-приложение без иконки в Dock на macOS;
