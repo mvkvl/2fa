@@ -70,7 +70,7 @@ GOOS=darwin GOARCH=arm64 ./build-gui.sh -o gui/build/bin/2fa-darwin-arm64
 
 На macOS скрипт по умолчанию выставляет `MACOSX_DEPLOYMENT_TARGET=12.0` и передаёт его в `CGO_CFLAGS`/`CGO_LDFLAGS`; при необходимости переопределите переменную. Для `-o` указывайте путь к файлу, а не существующий каталог, например `gui/build/bin/2fa-darwin-arm64`.
 
-Скрипт собирает Go-бинарник. Для полноценной упаковки в `.app`/установщик нужен Wails CLI и отдельная настройка упаковки под целевую ОС; в этом репозитории она не настроена.
+Скрипт собирает Go-бинарник. Упаковка в `.app`, `.deb` и архивы выполняется релизными скриптами в `release/`; Wails CLI для этого не требуется.
 
 Возможности GUI:
 
@@ -84,6 +84,61 @@ GOOS=darwin GOARCH=arm64 ./build-gui.sh -o gui/build/bin/2fa-darwin-arm64
 - блокировка/разблокировка vault.
 
 По умолчанию GUI создаёт vault с ключом в системном keyring; если keyring недоступен, предлагается пароль. Экспорт всегда шифруется паролем. Коды не отображаются, а копируются по кнопке.
+
+## Установка
+
+Готовые сборки публикуются в [GitHub Releases](https://github.com/mvkvl/2fa/releases),
+а пакеты — в публичный репозиторий. Адреса и пути сервера заданы в
+`release/settings.env`.
+
+### Debian/Ubuntu (apt)
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://apt.slink.ws/2fa-repo.gpg |
+  sudo tee /etc/apt/keyrings/2fa-repo.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/2fa-repo.gpg] https://apt.slink.ws stable main" |
+  sudo tee /etc/apt/sources.list.d/2fa.list
+sudo apt update
+sudo apt install 2fa
+```
+
+GUI для Linux (amd64) ставится отдельным пакетом:
+
+```bash
+sudo apt install 2fa-gui
+```
+
+### Alpine (apk)
+
+```bash
+wget -O /etc/apk/keys/2fa-apk.rsa.pub https://apk.slink.ws/2fa-apk.rsa.pub
+echo "https://apk.slink.ws/stable" >> /etc/apk/repositories
+apk update
+apk add 2fa
+```
+
+GUI в apk-репозиторий не входит: WebKitGTK 6.0 в Alpine не поддерживается.
+
+### macOS (Homebrew)
+
+```bash
+brew tap mvkvl/tap
+brew install twofa
+```
+
+Формула называется `twofa`, потому что имя класса Homebrew не может
+начинаться с цифры; устанавливаемый бинарник — `2fa`. GUI-приложение:
+
+```bash
+brew install twofa-gui
+```
+
+### Windows и macOS
+
+Готовые архивы CLI и GUI лежат в GitHub Releases. GUI для macOS
+подписан ad-hoc (без нотаризации Apple), поэтому при первом запуске
+может потребоваться «Открыть» через контекстное меню.
 
 ## Быстрый старт
 

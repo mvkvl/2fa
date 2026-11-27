@@ -1,0 +1,217 @@
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Git-тег (vX.Y.Z)'
+        required: true
+      publish:
+        description: 'Публиковать apt/apk/tap'
+        type: boolean
+        default: true
+      with_gui:
+        description: 'Добавить GUI-артефакты из GitHub Release'
+        type: boolean
+        default: true
+  push:
+    tags: ['v*']
+
+env:
+  PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+  REPO_SSH_KEY: ${{ secrets.REPO_SSH_KEY }}
+  REPO_GPG_KEY: ${{ secrets.REPO_GPG_KEY }}
+  APK_SIGN_KEY: ${{ secrets.APK_SIGN_KEY }}
+  TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+
+  TAG: ${{ inputs.tag || github.ref_name }}
+  CHANNEL: stable
+  PUBLISH: ${{ inputs.publish }}
+  WITH_GUI: ${{ inputs.with_gui }}
+
+  REPO_SSH_PORT: ${{ vars.REPO_SSH_PORT || '22' }}
+  GITHUB_REPO: ${{ vars.GITHUB_REPO || 'mvkvl/2fa' }}
+  TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'mvkvl/homebrew-tap' }}
+  PKG_OWNER: ${{ vars.PKG_OWNER || 'mvkvl' }}
+  PKG_DEB: 2fa-release-deb
+  PKG_DARWIN: 2fa-release-darwin
+  PKG_APK: 2fa-release-apk
+
+jobs:
+  prepare:
+    runs-on: [linux-lite]
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      tap_ver: ${{ steps.meta.outputs.tap_ver }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+      - id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${TAG}"
+          case "$tag" in
+            v*) ;;
+            *) echo "тег должен начинаться с v: $tag" >&2; exit 1 ;;
+          esac
+          version="${tag#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "некорректная версия: $version" >&2
+            exit 1
+          fi
+          file_version="$(tr -d ' \n' < VERSION)"
+          if [ "$file_version" != "$version" ]; then
+            echo "VERSION ($file_version) не совпадает с тегом ($version)" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tap_ver=$version" >> "$GITHUB_OUTPUT"
+
+  build-debian:
+    runs-on: [linux-cli]
+    needs: [prepare]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: build debs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export REV=1 OUT=dist
+          release/ci/build-deb.sh
+          release/ci/pkgs.sh replace "$PKG_DEB" "${VERSION}-$REV" dist/*.deb
+
+  build-darwin:
+    runs-on: [linux-cli]
+    needs: [prepare]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: build darwin CLI archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export TAP_VER='${{ needs.prepare.outputs.tap_ver }}'
+          export REV=1 OUT=dist
+          release/ci/build-darwin.sh
+          release/ci/pkgs.sh replace "$PKG_DARWIN" "${VERSION}-$REV" \
+            dist/2fa-*-darwin-*.tar.gz dist/2fa-*-darwin-*.tar.gz.sha256
+
+  build-alpine:
+    runs-on: [linux-apk]
+    needs: [prepare]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: import apk key
+        run: release/ci/import-secrets.sh --apk
+      - name: build apks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export REV=1 OUT=dist
+          release/ci/build-apk.sh
+          release/ci/pkgs.sh replace "$PKG_APK" "${VERSION}-$REV" dist/*.apk
+
+  publish-gate:
+    runs-on: [linux-lite]
+    needs: [build-debian, build-darwin, build-alpine]
+    steps:
+      - name: gate
+        shell: bash
+        run: |
+          if [ "${PUBLISH:-true}" != "true" ]; then
+            echo "publish=false — только сборка"
+            exit 0
+          fi
+          echo "publish=true"
+
+  publish-apt:
+    runs-on: [linux-apk]
+    needs: [publish-gate]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: guard
+        shell: bash
+        run: |
+          [ "${PUBLISH:-true}" = "true" ] || { echo "skip"; exit 0; }
+      - name: import secrets
+        run: release/ci/import-secrets.sh --ssh --gpg
+      - name: publish apt
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export REV=1 SUITE=stable
+          export WITH_GUI="${WITH_GUI:-1}"
+          export TAG
+          export TWOFA_SSH_ARGS="-i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes -p ${REPO_SSH_PORT:-22}"
+          release/ci/publish-apt.sh
+
+  publish-apk:
+    runs-on: [linux-apk]
+    needs: [publish-gate]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: guard
+        shell: bash
+        run: |
+          [ "${PUBLISH:-true}" = "true" ] || { echo "skip"; exit 0; }
+      - name: import secrets
+        run: release/ci/import-secrets.sh --ssh --apk
+      - name: publish apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export REV=1 SUITE=stable
+          export TWOFA_SSH_ARGS="-i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes -p ${REPO_SSH_PORT:-22}"
+          release/ci/publish-apk.sh
+
+  publish-tap:
+    runs-on: [linux-apk]
+    needs: [publish-gate]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: guard
+        shell: bash
+        run: |
+          [ "${PUBLISH:-true}" = "true" ] || { echo "skip"; exit 0; }
+      - name: import secrets
+        run: release/ci/import-secrets.sh --ssh
+      - name: publish tap
+        shell: bash
+        run: |
+          set -euo pipefail
+          export VERSION='${{ needs.prepare.outputs.version }}'
+          export REV=1 TAP_VER='${{ needs.prepare.outputs.tap_ver }}'
+          export WITH_GUI="${WITH_GUI:-1}"
+          export TAG
+          export TWOFA_SSH_ARGS="-i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes -p ${REPO_SSH_PORT:-22}"
+          release/ci/publish-tap.sh

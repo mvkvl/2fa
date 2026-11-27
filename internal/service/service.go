@@ -15,6 +15,7 @@ import (
 type Status struct {
 	Exists           bool   `json:"exists"`
 	Path             string `json:"path"`
+	Version          string `json:"version"`
 	Provider         string `json:"provider"`
 	Locked           bool   `json:"locked"`
 	KeyringAvailable bool   `json:"keyringAvailable"`
@@ -107,6 +108,7 @@ func (s *Service) SetVaultPath(path string) error {
 func (s *Service) statusLocked() Status {
 	status := Status{
 		Path:             s.path,
+		Version:          s.version,
 		Locked:           true,
 		KeyringAvailable: core.KeyringAvailable(),
 	}

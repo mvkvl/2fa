@@ -570,7 +570,7 @@ function openSettings() {
   const status = state.status || {};
   $("settingsPath").textContent = status.path || "";
   $("settingsProvider").textContent = status.provider || "—";
-  $("settingsVersion").textContent = $("versionInfo")?.textContent || "версия dev";
+  $("settingsVersion").textContent = status.version ? `версия ${status.version}` : "версия dev";
   $("themeSelect").value = currentTheme();
   updateThemeModeControl(currentThemeMode());
   const target = $("rekeyTarget");

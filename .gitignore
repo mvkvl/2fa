@@ -2,3 +2,14 @@
 .opencode
 gui/build/bin/
 
+__example__/
+release/keys/
+release/dist/
+release/.work/
+release/apt/pool/
+release/apt/dists/
+release/apk/2fa.1
+release/apk/*.apk
+release/tap/dist/
+release/apk/stage/
+release/apk/tmp/

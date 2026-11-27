@@ -1,0 +1,35 @@
+# Maintainer: mvkvl <mvkvl@users.noreply.github.com>
+pkgname=2fa
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="TOTP two-factor authentication CLI"
+url="https://github.com/mvkvl/2fa"
+arch="x86_64 aarch64"
+license="MIT"
+maintainer="mvkvl <mvkvl@users.noreply.github.com>"
+options="!archcheck !strip !tracedeps !check"
+source="2fa-$pkgver.tar.gz"
+sha512sums=""
+
+build() {
+	:
+}
+
+package() {
+	local goarch
+	case "$CARCH" in
+		x86_64)  goarch=amd64 ;;
+		aarch64) goarch=arm64 ;;
+		*) error "unsupported arch: $CARCH" ;;
+	esac
+
+	cd "$builddir"
+	CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" \
+		go build -trimpath -buildvcs=false \
+			-ldflags "-s -w -buildid= -X main.version=$pkgver" \
+			-o "$pkgdir/usr/bin/2fa" .
+
+	install -Dm644 "$startdir/2fa.1" "$pkgdir/usr/share/man/man1/2fa.1"
+	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

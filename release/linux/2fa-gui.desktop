@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=2fa
+Comment=TOTP two-factor authentication
+Exec=2fa-gui
+Icon=2fa
+Terminal=false
+Categories=Utility;Security;
+StartupWMClass=2fa

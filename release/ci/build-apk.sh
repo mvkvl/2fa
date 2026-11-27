@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# release/ci/build-apk.sh — собрать Alpine-пакеты 2fa (x86_64 + aarch64).
+# env: VERSION, REV (default 1), OUT; ключ ~/.abuild/2fa-apk.rsa.
+set -euo pipefail
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+need_cmd abuild
+need_cmd git
+need_cmd go
+
+VERSION="${VERSION:-$(project_version)}"
+validate_version "$VERSION"
+REV="${REV:-1}"
+OUT="${OUT:-$REL_ROOT/dist}"
+KEY="${HOME}/.abuild/$APK_KEY_NAME"
+[ -f "$KEY" ] || { echo "нет ключа abuild: $KEY (запусти import-secrets.sh --apk)" >&2; exit 1; }
+export PACKAGER="${PACKAGER:-2fa <repo@2fa.invalid>}"
+mkdir -p "$OUT"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+SRCDEST="$WORK/srcdest"
+REPODEST="$WORK/repo"
+PKGDIR="$WORK/pkg"
+mkdir -p "$SRCDEST" "$PKGDIR"
+
+# Исходники: только tracked-файлы. Для локальной сборки без git — tar с исключениями.
+if [ "${USE_GIT_ARCHIVE:-1}" = "1" ] && \
+   git -C "$PROJECT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
+  git -C "$PROJECT_SRC" archive --format=tar.gz \
+    --prefix="2fa-$VERSION/" -o "$SRCDEST/2fa-$VERSION.tar.gz" HEAD
+else
+  mkdir -p "$WORK/src/2fa-$VERSION"
+  tar --exclude=.git --exclude=__example__ --exclude=release/dist \
+      --exclude=release/keys -C "$PROJECT_SRC" -cf - . \
+    | tar -C "$WORK/src/2fa-$VERSION" -xf -
+  tar -C "$WORK/src" -czf "$SRCDEST/2fa-$VERSION.tar.gz" "2fa-$VERSION"
+fi
+
+cp "$REL_ROOT/apk/APKBUILD" "$PKGDIR/APKBUILD"
+sed -i "s/^pkgver=.*/pkgver=$VERSION/" "$PKGDIR/APKBUILD"
+sed -i "s/^pkgrel=.*/pkgrel=$REV/" "$PKGDIR/APKBUILD"
+ln -sf "$SRCDEST/2fa-$VERSION.tar.gz" "$PKGDIR/2fa-$VERSION.tar.gz"
+
+# Man-страница для пакета.
+(cd "$PROJECT_SRC" && \
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -buildvcs=false \
+      -ldflags "-s -w -buildid= -X main.version=$VERSION" \
+      -o "$WORK/2fa-host" .)
+"$WORK/2fa-host" docs --format man > "$PKGDIR/2fa.1"
+
+(
+  cd "$PKGDIR"
+  SRCDEST="$SRCDEST" abuild checksum
+)
+
+for arch in x86_64 aarch64; do
+  rm -rf "$REPODEST"
+  mkdir -p "$REPODEST"
+  if [ "$arch" = aarch64 ]; then
+    export CHOST=aarch64-alpine-linux-musl
+    export CTARGET=aarch64-alpine-linux-musl
+  else
+    unset CHOST CTARGET || true
+  fi
+  (
+    cd "$PKGDIR"
+    SRCDEST="$SRCDEST" REPODEST="$REPODEST" \
+      PACKAGER_PRIVKEY="$KEY" \
+      abuild -d -P "$REPODEST"
+  )
+  apkfile="$(find "$REPODEST" -type f -name "2fa-$VERSION-r$REV.apk" | head -n1)"
+  [ -n "$apkfile" ] || { echo "abuild не создал 2fa-$VERSION-r$REV.apk для $arch" >&2; exit 1; }
+  install -m 0644 "$apkfile" "$OUT/2fa-$VERSION-r$REV-$arch.apk"
+  echo "built: $OUT/2fa-$VERSION-r$REV-$arch.apk"
+done
