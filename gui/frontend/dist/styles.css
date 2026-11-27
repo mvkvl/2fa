@@ -351,7 +351,9 @@
 
 html,
 body {
-  min-height: 100%;
+  height: 100%;
+  /* The window itself never scrolls; only the account list does. */
+  overflow: hidden;
 }
 
 body {
@@ -1079,6 +1081,12 @@ dialog.modal::backdrop {
   margin-bottom: 2px;
 }
 
+/* Cards may take focus (tabindex="-1") so dialogs don't autofocus a button. */
+.modal-card:focus,
+.modal-card:focus-visible {
+  outline: none;
+}
+
 .modal-card h3 {
   margin: 0;
 }
@@ -1146,9 +1154,11 @@ dialog.modal::backdrop {
   transform: none;
 }
 
+/* No focus frame on the path copy icon; hover is the only affordance. */
+.info-copy:focus,
 .info-copy:focus-visible {
-  outline: 2px solid var(--mint);
-  outline-offset: 1px;
+  outline: none;
+  border-color: transparent;
 }
 
 .info-copy svg {

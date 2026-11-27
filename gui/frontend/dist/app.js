@@ -1,4 +1,4 @@
-import { api, Events } from "./bindings.js?v=9";
+import { api, Events } from "./bindings.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
@@ -596,6 +596,8 @@ function openSettings() {
   $("exportPassphrase2").value = "";
   $("importPassphrase").value = "";
   openDialog($("settingsDialog"));
+  // Focus the card instead of the first button (the path copy icon).
+  $("settingsDialog").querySelector(".modal-card")?.focus();
 }
 
 async function doRekey() {

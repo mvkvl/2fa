@@ -33,7 +33,7 @@
     root.dataset.mode = mode === "auto" ? (systemLight ? "light" : "dark") : mode;
   })();
 </script>
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -170,7 +170,7 @@
 </dialog>
 
 <dialog id="settingsDialog" class="modal">
-  <div class="modal-card stack">
+  <div class="modal-card stack" tabindex="-1">
     <h2>Настройки</h2>
     <div class="info-grid">
       <span>Файл хранилища</span>
@@ -295,6 +295,6 @@
     }, 8000);
   })();
 </script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
