@@ -4,7 +4,7 @@
 #
 # Секреты хранятся в Gitea одной base64-строкой (многострочные значения
 # искажаются при передаче через env):
-#   REPO_GPG_KEY   — приватный GPG-ключ подписи apt (UID 2fa-repo);
+#   REPO_GPG_KEY   — приватный GPG-ключ подписи apt (UID slink);
 #   APK_SIGN_KEY   — приватный RSA-ключ подписи .apk/APKINDEX.
 set -euo pipefail
 # shellcheck source=common.sh

@@ -97,9 +97,9 @@ GOOS=darwin GOARCH=arm64 ./build-gui.sh -o gui/build/bin/2fa-darwin-arm64
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://apt.slink.ws/2fa-repo.gpg |
-  sudo tee /etc/apt/keyrings/2fa-repo.gpg >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/2fa-repo.gpg] https://apt.slink.ws stable main" |
+curl -fsSL https://apt.slink.ws/slink.gpg |
+  sudo tee /etc/apt/keyrings/slink.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/slink.gpg] https://apt.slink.ws stable main" |
   sudo tee /etc/apt/sources.list.d/2fa.list
 sudo apt update
 sudo apt install 2fa
@@ -115,7 +115,7 @@ sudo apt install 2fa-gui
 ### Alpine (apk)
 
 ```bash
-wget -O /etc/apk/keys/2fa-apk.rsa.pub https://apk.slink.ws/2fa-apk.rsa.pub
+wget -O /etc/apk/keys/slink-apk.rsa.pub https://apk.slink.ws/slink-apk.rsa.pub
 echo "https://apk.slink.ws/stable" >> /etc/apk/repositories
 apk update
 apk add 2fa

@@ -118,7 +118,7 @@ release/
 | `REPO_PUB_TOKEN_SIGN` | чтение staging, PUT в `signed` (sign) |
 | `REPO_PUB_TOKEN_PUBLISH` | `download-plan`, `publish`, `list` |
 | `REPO_PUB_TOKEN_PRUNE` | `list` + `delete` в `live` |
-| `REPO_GPG_KEY` | base64 приватного GPG-ключа `2fa-repo` (sign-apt) |
+| `REPO_GPG_KEY` | base64 приватного GPG-ключа `slink` (sign-apt) |
 | `APK_SIGN_KEY` | base64 приватного RSA для `.apk`/APKINDEX (build-apk) |
 | `TAP_GITHUB_TOKEN` | push в GitHub-репозиторий tap |
 
@@ -233,9 +233,9 @@ apt:
 docker run --rm -it ubuntu:24.04 bash
 apt-get update && apt-get install -y ca-certificates curl gnupg
 install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://firsts3.ru/slink-artifacts/live/2fa/apt/2fa-repo.gpg \
-  > /etc/apt/keyrings/2fa-repo.gpg
-echo "deb [signed-by=/etc/apt/keyrings/2fa-repo.gpg] \
+curl -fsSL https://firsts3.ru/slink-artifacts/live/2fa/apt/slink.gpg \
+  > /etc/apt/keyrings/slink.gpg
+echo "deb [signed-by=/etc/apt/keyrings/slink.gpg] \
 https://firsts3.ru/slink-artifacts/live/2fa/apt stable main" \
   > /etc/apt/sources.list.d/2fa.list
 apt-get update && apt-get install -y 2fa && 2fa --version
@@ -245,8 +245,8 @@ apk:
 
 ```bash
 docker run --rm -it alpine:3.22 sh
-wget -O /etc/apk/keys/2fa-apk.rsa.pub \
-  https://firsts3.ru/slink-artifacts/live/2fa/apk/2fa-apk.rsa.pub
+wget -O /etc/apk/keys/slink-apk.rsa.pub \
+  https://firsts3.ru/slink-artifacts/live/2fa/apk/slink-apk.rsa.pub
 echo "https://firsts3.ru/slink-artifacts/live/2fa/apk/stable" >> /etc/apk/repositories
 apk update && apk add 2fa && 2fa --version
 ```

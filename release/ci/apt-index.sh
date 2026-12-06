@@ -5,7 +5,7 @@
 #   apt/pool/<suite>/main/<letter>/<pkg>/<pkg>_<ver>-<rev>_<arch>.deb
 #   apt/dists/<suite>/main/binary-<arch>/Packages[.gz]
 #   apt/dists/<suite>/Release, Release.gpg, InRelease
-#   apt/2fa-repo.gpg
+#   apt/slink.gpg
 #
 # Старые записи Packages берутся из публичного live-индекса
 # ($APT_BASE_URL/dists/<suite>/main/binary-<arch>/Packages); 404 = пусто.

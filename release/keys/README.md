@@ -4,8 +4,8 @@
 
 | Ключ | Что подписывает | Куда |
 |---|---|---|
-| GPG `2fa-repo` | `Release`, `Release.gpg`, `InRelease` (apt) | `REPO_GPG_KEY` (base64) |
-| RSA `2fa-apk.rsa` | `.apk` и `APKINDEX` (apk) | `APK_SIGN_KEY` (base64) |
+| GPG `slink` | `Release`, `Release.gpg`, `InRelease` (apt) | `REPO_GPG_KEY` (base64) |
+| RSA `slink-apk.rsa` | `.apk` и `APKINDEX` (apk) | `APK_SIGN_KEY` (base64) |
 
 SSH-ключ не нужен: публикация идёт через S3 + `repo-pub`.
 
@@ -29,12 +29,12 @@ cd release/keys
 
 ```
 release/keys/            (в .gitignore, кроме README и generate.sh)
-  gpg/                   GNUPGHOME с ключом 2fa-repo
-  2fa-repo.asc           приватный GPG-ключ (armored, для бэкапа)
-  2fa-repo.gpg           публичный GPG-ключ (binary)
-  2fa-repo.asc.pub       публичный GPG-ключ (armored)
-  2fa-apk.rsa            приватный RSA-ключ apk
-  2fa-apk.rsa.pub        публичный RSA-ключ
+  gpg/                   GNUPGHOME с ключом slink
+  slink.asc           приватный GPG-ключ (armored, для бэкапа)
+  slink.gpg           публичный GPG-ключ (binary)
+  slink.asc.pub       публичный GPG-ключ (armored)
+  slink-apk.rsa            приватный RSA-ключ apk
+  slink-apk.rsa.pub        публичный RSA-ключ
   secrets.env            base64-значения для Gitea Secrets (0600)
 ```
 
@@ -47,8 +47,8 @@ release/keys/            (в .gitignore, кроме README и generate.sh)
 
 | Секрет | Значение |
 |---|---|
-| `REPO_GPG_KEY` | base64 содержимого `2fa-repo.asc` |
-| `APK_SIGN_KEY` | base64 содержимого `2fa-apk.rsa` |
+| `REPO_GPG_KEY` | base64 содержимого `slink.asc` |
+| `APK_SIGN_KEY` | base64 содержимого `slink-apk.rsa` |
 
 Взять из `secrets.env`:
 
@@ -68,4 +68,4 @@ grep '^APK_SIGN_KEY=' secrets.env | cut -d= -f2- | pbcopy
 - Без приватных ключей нельзя выпустить новый релиз; без резервной копии
   потеря ключа означает смену ключей у всех клиентов.
 - Проверить, что ключ читается: `gpg --list-secret-keys` (с
-  `GNUPGHOME=release/keys/gpg`) и `openssl rsa -in 2fa-apk.rsa -check`.
+  `GNUPGHOME=release/keys/gpg`) и `openssl rsa -in slink-apk.rsa -check`.

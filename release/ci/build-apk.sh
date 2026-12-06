@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # release/ci/build-apk.sh — собрать Alpine-пакеты 2fa (x86_64 + aarch64).
-# env: VERSION, REV (default 1), OUT; ключ ~/.abuild/2fa-apk.rsa.
+# env: VERSION, REV (default 1), OUT; ключ ~/.abuild/slink-apk.rsa.
 set -euo pipefail
 # shellcheck source=common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"

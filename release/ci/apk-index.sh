@@ -4,7 +4,7 @@
 # Собирает Alpine-репозиторий в outdir/apk для загрузки в signed:
 #   apk/<suite>/<arch>/<pkg>-<ver>-r<rel>-<arch>.apk
 #   apk/<suite>/<arch>/APKINDEX.tar.gz (подписан abuild-ключом)
-#   apk/2fa-apk.rsa.pub
+#   apk/slink-apk.rsa.pub
 #
 # Старый APKINDEX берётся из публичного live ($APK_BASE_URL/<suite>/<arch>/);
 # 404 = пусто. Новые записи заменяют прежние с тем же pkgver.

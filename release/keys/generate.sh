@@ -6,7 +6,7 @@
 #   ./keys/generate.sh --out DIR  — каталог для приватных файлов
 #
 # SSH-ключ не нужен: публикация идёт через S3 + repo-pub. Нужны только
-# GPG-ключ apt (2fa-repo) и RSA-ключ apk (2fa-apk.rsa).
+# GPG-ключ apt (slink) и RSA-ключ apk (slink-apk.rsa).
 #
 # Требования: gpg, openssl, base64.
 set -euo pipefail
@@ -46,8 +46,8 @@ mkdir -p "$OUT" "$REL_ROOT/apt" "$REL_ROOT/apk"
 if [ "$FORCE" = 1 ]; then
   echo "generate.sh: --force, удаляю старые ключи в $OUT" >&2
   rm -rf "$OUT/gpg" \
-    "$OUT/2fa-repo.asc" "$OUT/2fa-repo.gpg" "$OUT/2fa-repo.asc.pub" \
-    "$OUT/2fa-apk.rsa" "$OUT/2fa-apk.rsa.pub" "$OUT/secrets.env"
+    "$OUT/slink.asc" "$OUT/slink.gpg" "$OUT/slink.asc.pub" \
+    "$OUT/slink-apk.rsa" "$OUT/slink-apk.rsa.pub" "$OUT/secrets.env"
 fi
 
 # ── GPG (apt) ───────────────────────────────────────────────────────────────
@@ -59,43 +59,43 @@ chmod 700 "$GNUPGHOME"
 if gpg --batch --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec:'; then
   echo "generate.sh: GPG-ключ уже есть в $GNUPGHOME"
 else
-  echo "generate.sh: генерирую GPG-ключ 2fa-repo (rsa4096, sign-only, без пароля)"
+  echo "generate.sh: генерирую GPG-ключ slink (rsa4096, sign-only, без пароля)"
   gpg --batch --pinentry-mode loopback --passphrase '' \
-    --quick-generate-key '2fa-repo <repo@2fa.invalid>' rsa4096 sign 0
+    --quick-generate-key 'slink <repo@slink.ws>' rsa4096 sign 0
 fi
 
-gpg --batch --armor --export-secret-keys >"$OUT/2fa-repo.asc"
-gpg --batch --export >"$OUT/2fa-repo.gpg"
-gpg --batch --armor --export >"$OUT/2fa-repo.asc.pub"
+gpg --batch --armor --export-secret-keys >"$OUT/slink.asc"
+gpg --batch --export >"$OUT/slink.gpg"
+gpg --batch --armor --export >"$OUT/slink.asc.pub"
 fpr="$(gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr:/ {print $10; exit}')"
 [ -n "$fpr" ] || die "не удалось определить fingerprint GPG-ключа"
 
 # ── RSA (apk) ───────────────────────────────────────────────────────────────
 
-if [ -f "$OUT/2fa-apk.rsa" ]; then
+if [ -f "$OUT/slink-apk.rsa" ]; then
   echo "generate.sh: RSA-ключ apk уже есть"
 else
-  echo "generate.sh: генерирую RSA-ключ 2fa-apk.rsa (4096)"
-  openssl genrsa -out "$OUT/2fa-apk.rsa" 4096
+  echo "generate.sh: генерирую RSA-ключ slink-apk.rsa (4096)"
+  openssl genrsa -out "$OUT/slink-apk.rsa" 4096
 fi
-openssl rsa -in "$OUT/2fa-apk.rsa" -pubout -out "$OUT/2fa-apk.rsa.pub" 2>/dev/null
-openssl rsa -in "$OUT/2fa-apk.rsa" -noout -check >/dev/null
+openssl rsa -in "$OUT/slink-apk.rsa" -pubout -out "$OUT/slink-apk.rsa.pub" 2>/dev/null
+openssl rsa -in "$OUT/slink-apk.rsa" -noout -check >/dev/null
 
 # ── публичные ключи в репозиторий ───────────────────────────────────────────
 
-install -m 0644 "$OUT/2fa-repo.gpg" "$REL_ROOT/apt/2fa-repo.gpg"
-install -m 0644 "$OUT/2fa-repo.asc.pub" "$REL_ROOT/apt/2fa-repo.asc"
-install -m 0644 "$OUT/2fa-apk.rsa.pub" "$REL_ROOT/apk/2fa-apk.rsa.pub"
+install -m 0644 "$OUT/slink.gpg" "$REL_ROOT/apt/slink.gpg"
+install -m 0644 "$OUT/slink.asc.pub" "$REL_ROOT/apt/slink.asc"
+install -m 0644 "$OUT/slink-apk.rsa.pub" "$REL_ROOT/apk/slink-apk.rsa.pub"
 
 # ── secrets.env (base64, одна строка) ───────────────────────────────────────
 
 b64() { base64 <"$1" | tr -d '\n'; }
-REPO_GPG_KEY_B64="$(b64 "$OUT/2fa-repo.asc")"
-APK_SIGN_KEY_B64="$(b64 "$OUT/2fa-apk.rsa")"
+REPO_GPG_KEY_B64="$(b64 "$OUT/slink.asc")"
+APK_SIGN_KEY_B64="$(b64 "$OUT/slink-apk.rsa")"
 
 printf '%s' "$REPO_GPG_KEY_B64" | base64 -d | gpg --list-packets >/dev/null 2>&1 ||
   die "REPO_GPG_KEY: base64 не декодируется в GPG-ключ"
-[ -s "$OUT/2fa-apk.rsa.pub" ] || die "нет публичного ключа apk"
+[ -s "$OUT/slink-apk.rsa.pub" ] || die "нет публичного ключа apk"
 
 cat >"$OUT/secrets.env" <<EOF
 # Gitea Actions → Settings → Secrets. Значения — base64 одной строкой.
@@ -107,10 +107,10 @@ chmod 600 "$OUT/secrets.env"
 echo
 echo "Готово."
 echo "  GPG fingerprint: $fpr"
-echo "  GPG secret:      $OUT/2fa-repo.asc"
-echo "  GPG public:      $REL_ROOT/apt/2fa-repo.gpg ($REL_ROOT/apt/2fa-repo.asc)"
-echo "  APK secret:      $OUT/2fa-apk.rsa"
-echo "  APK public:      $REL_ROOT/apk/2fa-apk.rsa.pub"
+echo "  GPG secret:      $OUT/slink.asc"
+echo "  GPG public:      $REL_ROOT/apt/slink.gpg ($REL_ROOT/apt/slink.asc)"
+echo "  APK secret:      $OUT/slink-apk.rsa"
+echo "  APK public:      $REL_ROOT/apk/slink-apk.rsa.pub"
 echo "  Secrets:         $OUT/secrets.env (0600)"
 echo
 echo "Дальше:"
