@@ -132,10 +132,20 @@ jobs:
             rev_apt="$INPUT_REV"
             rev_apk="$INPUT_REV"
           else
+            # Ревизия выпуска — общая для apt, apk и tap, поэтому берём максимум
+            # по всем поддеревьям версии: tap не чистится prune и его имена
+            # (X.Y.Z.R) иммутабельны, иначе повторный выпуск упрётся в 409.
             apt_keys="$(release/ci/s3.sh list "live/$PROJECT/apt/pool/$suite/" publish)"
             rev_apt=$(( $(printf '%s\n' "$apt_keys" | max_deb_rev "$deb_version") + 1 ))
             apk_keys="$(release/ci/s3.sh list "live/$PROJECT/apk/$suite/" publish)"
             rev_apk=$(( $(printf '%s\n' "$apk_keys" | max_apk_rev "$version") + 1 ))
+            tap_keys="$(release/ci/s3.sh list "live/$PROJECT/tap/" publish)"
+            rev_tap=$(( $(printf '%s\n' "$tap_keys" | max_tap_rev "$version") + 1 ))
+            rev_max="$rev_apt"
+            if [ "$rev_apk" -gt "$rev_max" ]; then rev_max="$rev_apk"; fi
+            if [ "$rev_tap" -gt "$rev_max" ]; then rev_max="$rev_tap"; fi
+            rev_apt="$rev_max"
+            rev_apk="$rev_max"
           fi
           [[ "$rev_apt" =~ ^[0-9]+$ && "$rev_apk" =~ ^[0-9]+$ ]] || { echo "rev должен быть числом" >&2; exit 1; }
 

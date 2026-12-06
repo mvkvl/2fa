@@ -282,7 +282,7 @@ cmd_publish() {
       "$(jq -nc --arg p "$PROJECT" --arg r "$RUN" --arg repo "$repo" \
         '{project:$p,run:$r,repo:$repo}')" 2>"$tmp")"; then
     rm -f "$tmp"
-    echo "publish $repo: copied=$(printf '%s' "$resp" | jq -r '.copied // "dry"') objects=$(printf '%s' "$resp" | jq -r '.objects // "dry"')"
+    echo "publish $repo: copied=$(printf '%s' "$resp" | jq -r '.copied // "dry"') skipped=$(printf '%s' "$resp" | jq -r '.skipped // 0') objects=$(printf '%s' "$resp" | jq -r '.objects // "dry"')"
     return 0
   fi
   if grep -q '"conflicts"' <<<"${resp:-}"; then

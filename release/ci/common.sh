@@ -109,6 +109,33 @@ max_apk_rev() {
   '
 }
 
+# max_tap_rev <version>: максимальная ревизия из имён tap-тарболлов на stdin.
+# Имена: 2fa[-gui]-X.Y.Z-darwin-*.tar.gz (rev=1) или X.Y.Z.R (rev=R).
+max_tap_rev() {
+  local ver="$1"
+  awk -v ver="$ver" '
+    {
+      n = $0
+      sub(/.*\//, "", n)
+      if (n !~ /\.tar\.gz$/) next
+      sub(/^2fa(-gui)?-/, "", n)
+      p = index(n, "-darwin-")
+      if (p == 0) next
+      v = substr(n, 1, p - 1)
+      if (v == ver) {
+        if (max < 1) max = 1
+        next
+      }
+      if (index(v, ver ".") == 1) {
+        r = substr(v, length(ver) + 2)
+        if (r !~ /^[0-9]+$/) next
+        if (r + 0 > max) max = r + 0
+      }
+    }
+    END { print max + 0 }
+  '
+}
+
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || { echo "не найдена команда: $1" >&2; exit 1; }
 }
