@@ -25,7 +25,7 @@ mkdir -p "$stage/DEBIAN" \
   "$stage/usr/share/pixmaps" \
   "$stage/usr/share/doc/2fa-gui"
 
-install -m 0755 "$BINARY" "$stage/usr/bin/2fa-gui"
+install -m 0755 "$BINARY" "$stage/usr/bin/2fau"
 install -m 0644 "$HERE/2fa-gui.desktop" "$stage/usr/share/applications/2fa-gui.desktop"
 install -m 0644 "$ICON" "$stage/usr/share/icons/hicolor/1024x1024/apps/2fa.png"
 install -m 0644 "$ICON" "$stage/usr/share/pixmaps/2fa.png"

@@ -2,7 +2,7 @@
 Type=Application
 Name=2fa
 Comment=TOTP two-factor authentication
-Exec=2fa-gui
+Exec=2fau
 Icon=2fa
 Terminal=false
 Categories=Utility;Security;

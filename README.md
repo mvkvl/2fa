@@ -109,6 +109,7 @@ GUI для Linux (amd64) ставится отдельным пакетом:
 
 ```bash
 sudo apt install 2fa-gui
+2fau
 ```
 
 ### Alpine (apk)
