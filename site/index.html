@@ -54,7 +54,7 @@
         <div class="panel" id="panel-debian" role="tabpanel" aria-labelledby="tab-debian" tabindex="0">
           <div class="panel-bar">
             <span class="panel-label">Debian / Ubuntu</span>
-            <button class="copy" type="button">копировать</button>
+            <button class="copy" type="button" aria-label="Копировать" title="Копировать"><svg class="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
           </div>
           <pre><code>curl -fsSL https://apt.slink.ws/2fa/slink.gpg | sudo gpg --dearmor -o /usr/share/keyrings/slink-2fa.gpg
 echo "deb [signed-by=/usr/share/keyrings/slink-2fa.gpg] https://apt.slink.ws/2fa stable main" | sudo tee /etc/apt/sources.list.d/slink-2fa.list
@@ -63,7 +63,7 @@ sudo apt update &amp;&amp; sudo apt install 2fa 2fa-gui</code></pre>
         <div class="panel" id="panel-alpine" role="tabpanel" aria-labelledby="tab-alpine" tabindex="0" hidden>
           <div class="panel-bar">
             <span class="panel-label">Alpine</span>
-            <button class="copy" type="button">копировать</button>
+            <button class="copy" type="button" aria-label="Копировать" title="Копировать"><svg class="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
           </div>
           <pre><code>wget -O /etc/apk/keys/slink-apk.rsa.pub https://apk.slink.ws/2fa/slink-apk.rsa.pub
 echo "https://apk.slink.ws/2fa/stable" &gt;&gt; /etc/apk/repositories
@@ -72,7 +72,7 @@ apk update &amp;&amp; apk add 2fa</code></pre>
         <div class="panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" tabindex="0" hidden>
           <div class="panel-bar">
             <span class="panel-label">macOS</span>
-            <button class="copy" type="button">копировать</button>
+            <button class="copy" type="button" aria-label="Копировать" title="Копировать"><svg class="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
           </div>
           <pre><code>brew tap slink-ws/tap
 brew install twofa twofa-gui</code></pre>

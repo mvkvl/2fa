@@ -91,15 +91,17 @@
       var code = panel ? panel.querySelector("code") : null;
       if (!code) return;
       var text = code.textContent;
-      var original = btn.textContent;
+      var label = btn.getAttribute("aria-label") || "Копировать";
+      var timer = 0;
 
       function done(ok) {
         announce(ok ? "Скопировано" : "Не удалось скопировать");
-        btn.textContent = ok ? "скопировано" : "ошибка";
         btn.classList.toggle("copied", ok);
-        window.setTimeout(function () {
-          btn.textContent = original;
+        btn.title = ok ? "Скопировано" : "Не удалось скопировать";
+        window.clearTimeout(timer);
+        timer = window.setTimeout(function () {
           btn.classList.remove("copied");
+          btn.title = label;
         }, 1500);
       }
 
