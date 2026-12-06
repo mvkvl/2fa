@@ -28,7 +28,7 @@ class Twofa < Formula
   version "$TAP_VER"
   license "MIT"
 
-  depends_on macos: ">= :monterey"
+  depends_on macos: :monterey
 
   on_macos do
     on_arm do
