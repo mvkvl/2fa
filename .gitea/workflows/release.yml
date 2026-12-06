@@ -274,7 +274,9 @@ jobs:
           go_bin="$(/bin/bash -lc 'command -v go' 2>/dev/null || true)"
           [ -n "$go_bin" ] || go_bin="$(command -v go 2>/dev/null || true)"
           if [ -z "$go_bin" ]; then
-            for d in /usr/local/go/bin /opt/homebrew/bin /opt/homebrew/opt/go/bin "$HOME/go/bin"; do
+            for d in /usr/local/go/bin /opt/homebrew/bin /opt/homebrew/opt/go/bin \
+                     /usr/local/opt/go/bin "$HOME/go/bin" "$HOME/.asdf/shims" \
+                     "$HOME/.local/share/mise/shims"; do
               if [ -x "$d/go" ]; then go_bin="$d/go"; break; fi
             done
           fi
