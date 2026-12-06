@@ -129,7 +129,7 @@ release/
 | `REPO_PUB_URL` | `https://repo.slink.ws` |
 | `ARTIFACTS_BASE_URL` | `https://firsts3.ru/slink-artifacts` |
 | `GITHUB_REPO` | `mvkvl/2fa` |
-| `TAP_REPO_SLUG` | `mvkvl/homebrew-tap` |
+| `TAP_REPO_SLUG` | `slink-go/homebrew-tap` |
 
 Токены и presigned URL передаются `curl` через конфиг на stdin, поэтому не
 попадают в argv. Ключи подписи есть только в sign-джобах; build их не видит.
