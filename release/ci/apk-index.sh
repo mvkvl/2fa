@@ -2,7 +2,7 @@
 # release/ci/apk-index.sh <suite> <apkdir> [outdir]
 #
 # Собирает Alpine-репозиторий в outdir/apk для загрузки в signed:
-#   apk/<suite>/<arch>/<pkg>-<ver>-r<rel>-<arch>.apk
+#   apk/<suite>/<arch>/<pkg>-<ver>-r<rel>.apk
 #   apk/<suite>/<arch>/APKINDEX.tar.gz (подписан abuild-ключом)
 #   apk/slink-apk.rsa.pub
 #
@@ -42,9 +42,9 @@ mkdir -p "$ROOT"
 
 # filter_old <pkgver> <old-index> <arch> <filter> <allowlist>
 # Убирает записи P:pkg с тем же pkgver (их пересоберёт apk index) и, если
-# filter=1, записи, чей .apk уже отсутствует в live/<suite>/<arch>/.
+# filter=1, записи, чьего .apk уже нет в live/<suite>/<arch>/.
 filter_old() {
-  awk -v pkg="$PKG" -v ver="$1" -v arch="$3" -v filter="$4" -v allowfile="$5" '
+  awk -v pkg="$PKG" -v ver="$1" -v filter="$4" -v allowfile="$5" '
     function f(rec, name,   n, i, lines) {
       n = split(rec, lines, "\n")
       for (i = 1; i <= n; i++)
@@ -64,11 +64,8 @@ filter_old() {
       p = f($0, "P")
       v = f($0, "V")
       if (filter == 1 && p != "") {
-        a = f($0, "A")
-        # Имя файла: <P>-<V>.apk или <P>-<V>-<arch>.apk (V уже содержит -rN).
-        f1 = p "-" v ".apk"
-        f2 = p "-" v "-" a ".apk"
-        if (!(f1 in allowed) && !(f2 in allowed)) next
+        # apk качает пакет по адресу <repo>/<arch>/<P>-<V>.apk (V содержит -rN).
+        if (!((p "-" v ".apk") in allowed)) next
       }
       if (p == pkg) {
         base = v
@@ -88,7 +85,10 @@ for arch in $ARCHES; do
   found=0
   for apk in "$APKDIR"/*-"$arch".apk; do
     [ -f "$apk" ] || continue
-    install -m 0644 "$apk" "$dir/$(basename "$apk")"
+    # В dist файлы разделены суффиксом арки, в live имя каноническое
+    # <pkg>-<ver>-r<rel>.apk: apk строит URL пакета именно так.
+    name="$(basename "$apk")"
+    install -m 0644 "$apk" "$dir/${name%-"$arch".apk}.apk"
     found=$((found + 1))
   done
   if [ "$found" -eq 0 ]; then
@@ -116,8 +116,8 @@ for arch in $ARCHES; do
   if curl -fsS -m 60 -o "$work/old.tar.gz" "$url"; then
     tar -xzf "$work/old.tar.gz" -C "$work" APKINDEX 2>/dev/null || true
     if [ -f "$work/APKINDEX" ]; then
-      # pkgver берём из имени первого нового файла: 2fa-<ver>-r<rel>-<arch>.apk
-      base="$(basename "$(find "$dir" -name "*-$arch.apk" | head -n1)")"
+      # pkgver берём из имени первого нового файла: 2fa-<ver>-r<rel>.apk
+      base="$(basename "$(find "$dir" -name "*.apk" | head -n1)")"
       pkgver="${base#"${PKG}"-}"
       pkgver="${pkgver%-r*}"
       filter_old "$pkgver" "$work/APKINDEX" "$arch" "$live_filter" "$live_allow" > "$work/APKINDEX.old"

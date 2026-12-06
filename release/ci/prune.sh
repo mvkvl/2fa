@@ -65,7 +65,13 @@ prune_apk() {
     [ -n "$key" ] || continue
     base="${key##*/}"
     case "$base" in *.apk) ;; *) continue ;; esac
-    [[ "$base" =~ ^2fa-(.+)-r([0-9]+)-[^.]+\.apk$ ]] || continue
+    # Каноническое имя: 2fa-<ver>-r<rel>.apk. Старые файлы с суффиксом арки
+    # (2fa-<ver>-r<rel>-<arch>.apk) тоже учитываем, чтобы их вычистило.
+    base="${base%.apk}"
+    case "$base" in
+      *-x86_64|*-aarch64|*-noarch|*-all) base="${base%-*}" ;;
+    esac
+    [[ "$base" =~ ^2fa-(.+)-r([0-9]+)$ ]] || continue
     ver="${BASH_REMATCH[1]}"
     rev="${BASH_REMATCH[2]}"
     rows+=("2fa"$'\t'"$ver"$'\t'"$rev"$'\t'"$key")

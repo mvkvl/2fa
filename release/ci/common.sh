@@ -87,7 +87,7 @@ max_deb_rev() {
 }
 
 # max_apk_rev <pkgver>: максимальная pkgrel из имён .apk на stdin.
-# Имена: 2fa-X.Y.Z-rR-arch.apk.
+# Имена в live: 2fa-X.Y.Z-rR.apk (старые — с суффиксом арки: ...-rR-arch.apk).
 max_apk_rev() {
   local pkgver="$1"
   awk -v pkgver="$pkgver" '
@@ -97,11 +97,12 @@ max_apk_rev() {
       if (n !~ /^2fa-/) next
       sub(/^2fa-/, "", n)
       sub(/\.apk$/, "", n)
-      if (match(n, "-r[0-9]+-[^-]+$") == 0) next
+      # суффикс арки остался у файлов, загруженных старым пайплайном
+      if (n ~ /-(x86_64|aarch64|noarch|all)$/) sub(/-[^-]+$/, "", n)
+      if (match(n, "-r[0-9]+$") == 0) next
       rest = substr(n, 1, RSTART - 1)
       if (rest != pkgver) next
       rev = substr(n, RSTART + 2)
-      sub(/-.*/, "", rev)
       r = rev + 0
       if (r > max) max = r
     }
