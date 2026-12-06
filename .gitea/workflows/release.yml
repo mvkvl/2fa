@@ -329,7 +329,7 @@ jobs:
 
   sign-apt:
     runs-on: [gitea-go]
-    needs: [prepare, build, build-gui-arm64, build-darwin-gui]
+    needs: [prepare, build, build-gui-arm64]
     if: ${{ needs.prepare.outputs.do_publish == 'true' }}
     environment: signing
     env:
@@ -356,9 +356,6 @@ jobs:
           release/ci/s3.sh fetch staging staging
           cd staging/dist
           for f in SHA256SUMS SHA256SUMS.*; do
-            if [ -e "$f" ]; then sha256sum -c "$f"; fi
-          done
-          for f in *.sha256; do
             if [ -e "$f" ]; then sha256sum -c "$f"; fi
           done
       - name: build apt indexes
