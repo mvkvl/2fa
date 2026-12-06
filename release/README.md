@@ -6,12 +6,28 @@ Packages: каждый джоб читает и пишет только S3 по 
 выдаёт планы загрузки, публикует и чистит.
 
 ```
-prepare → build ─┬→ sign-apt  ─┐
-                 ├→ build-apk ─┼→ publish → smoke
-                 └→ (build darwin tarballs)
-                               └→ tap (только stable)
+prepare → build ─────────────┬→ sign-apt  ─┐
+        → build-gui-arm64 ────┤            │
+        → build-darwin-gui ───┘            ├→ publish → smoke
+        → build-apk ───────────────────────┘
+                                            └→ tap (только stable, CLI + GUI darwin)
 prune (schedule / workflow_dispatch)
 ```
+
+## 0. Матрица артефактов
+
+| Артефакт | Где собирается | Раннер / образ | Каталог |
+|---|---|---|---|
+| CLI `.deb` amd64 + arm64 | `build` | `gitea-gui-wails` (trixie, Go) | apt |
+| GUI `.deb` amd64 | `build` | `gitea-gui-wails` | apt |
+| GUI `.deb` arm64 | `build-gui-arm64` (кросс) | `gitea-gui-wails-arm64` | apt |
+| CLI darwin `tar.gz` amd64/arm64 | `build` | `gitea-gui-wails` (кросс-компиляция Go) | tap |
+| GUI darwin `tar.gz` amd64/arm64 | `build-darwin-gui` | `macos-arm64` (нативный macOS) | tap |
+| `.apk` x86_64/aarch64 | `build-apk` | `gitea-apk` | apk |
+
+Правило: **arm64 GUI для Linux собирается кросс-образом на amd64**, а macOS GUI —
+только на macOS-раннере (cgo/AppKit/SDK). GUI darwin-архив — это `tar.gz` с
+бинарником `2fau`, не `.app`-бандл.
 
 ## 1. Раскладка и доступ
 
@@ -85,7 +101,8 @@ release/
     build-deb.sh        CLI deb amd64/arm64
     build-darwin.sh     CLI tar.gz darwin amd64/arm64
     build-apk.sh        Alpine .apk x86_64/aarch64 (подпись abuild)
-  linux/make-deb.sh     GUI deb (amd64)
+    jq_compat.py        python3-fallback для jq (macOS-раннер)
+  linux/make-deb.sh     GUI deb (ARCH=amd64|arm64)
   apk/APKBUILD          рецепт Alpine
   tap/                  формулы Homebrew
 .gitea/workflows/release.yml
@@ -124,14 +141,28 @@ release/
 
 ```
 gitea-gui-wails:docker://cr.slink.ws/builder/gitea-gui-wails:1
+gitea-gui-wails-arm64:docker://cr.slink.ws/builder/gitea-gui-wails-arm64:1
 gitea-go:docker://cr.slink.ws/builder/gitea-go:1
 gitea-apk:docker://cr.slink.ws/builder/gitea-apk:1
 ```
 
 `build` — `gitea-gui-wails` (Go + GUI GTK4/WebKitGTK 6.0 + nodejs);
-`sign-apt`, `publish` — `gitea-go`; `build-apk`, `tap` — `gitea-apk` (Go +
-abuild); `prepare`, `prune` — `linux-lite` (нужны `curl`, `jq`, `apt-get`).
-Описание образов и пересборка — `builder/README.md`.
+`build-gui-arm64` — `gitea-gui-wails-arm64` (кросс: amd64-хост, arm64 dev-пакеты,
+`aarch64-linux-gnu-gcc`); `sign-apt`, `publish` — `gitea-go`; `build-apk`, `tap` —
+`gitea-apk` (Go + abuild); `prepare`, `prune` — `linux-lite` (нужны `curl`, `jq`,
+`apt-get`).
+
+`build-darwin-gui` — раннер с меткой `macos-arm64` (нативный macOS, не образ).
+Требования к нему:
+
+- Xcode Command Line Tools (`clang`, `codesign` не нужен — подписи нет);
+- Go (тот же мажор, что в builder-образах) в `PATH`;
+- `git`, `tar`;
+- `jq` **или** `python3` (`release/ci/s3.sh` берёт jq, иначе `jq_compat.py`);
+- GNU `sha256sum` не обязателен: используется `shasum -a 256`.
+
+`sudo`/`brew install` в job не выполняются: при отсутствии инструментов job
+падает с перечнем недостающих. Описание образов и пересборка — `builder/README.md`.
 `sign-apt` привязан к `environment: signing` — туда кладутся `REPO_GPG_KEY`
 и `REPO_PUB_TOKEN_SIGN`.
 
@@ -240,10 +271,11 @@ apk update && apk add 2fa && 2fa --version
   иммутабельными объектами, как артефакты, и вернёт 409 при обновлении
   индекса во втором релизе. Ожидаемое поведение — перезапись индексов
   (они и так перечислены «последними»); правка в `server.go` (repo-pub).
-- GUI macOS-архивы не собираются в Gitea (нет macOS-раннера) и берутся из
-  GitHub Release; если их нет, формула `twofa-gui` не обновляется.
-- GUI Linux — только amd64 (cgo/GTK4/WebKitGTK); arm64 требует отдельной
-  кросс-сборки.
+- GUI macOS-архивы собираются в Gitea на раннере `macos-arm64` (нативно, amd64 и
+  arm64) и публикуются в `live/2fa/tap` как `tar.gz` с бинарником `2fau`.
+  Формула `twofa-gui` ставит `2fau` через `bin.install` (не `.app`-бандл).
+- GUI Linux arm64 собирается кросс-образом `gitea-gui-wails-arm64` (amd64-хост +
+  arm64 dev-пакеты); GUI darwin — только на macOS-раннере.
 - `publish` выполняет smoke на `gitea-go` (debian, без `apk`), поэтому
   apk-smoke пропускается с предупреждением (apt-smoke и `gpg --verify` идут
   всегда).

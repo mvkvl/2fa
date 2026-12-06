@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # release/tap/update-gui-formula.sh <tap-version> — сгенерировать
-# Formula/twofa-gui.rb. Это formula, а не cask: ad-hoc подпись без
-# Developer ID не проходит Gatekeeper после quarantine, а formula
-# устанавливает .app без карантина.
+# Formula/twofa-gui.rb.
+# GUI для macOS собирается в Gitea (job build-darwin-gui) как tar.gz с
+# бинарником 2fau, а не как .app-бандл: формула ставит бинарник через
+# bin.install. Ad-hoc подписи и карантина нет, поэтому caveats не нужны.
 set -euo pipefail
 # shellcheck source=../ci/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../ci/common.sh"
@@ -44,23 +45,11 @@ class TwofaGui < Formula
   end
 
   def install
-    libexec.install "2fa.app"
-    (bin/"2fa-gui").write <<~SH
-      #!/bin/sh
-      exec open "#{opt_libexec}/2fa.app" "\$@"
-    SH
-    chmod 0755, bin/"2fa-gui"
-  end
-
-  def caveats
-    <<~EOS
-      Приложение подписано ad-hoc (без Developer ID). При первом запуске
-      macOS может попросить подтверждение в System Settings → Privacy & Security.
-    EOS
+    bin.install "2fau"
   end
 
   test do
-    assert_predicate libexec/"2fa.app", :directory?
+    assert_predicate bin/"2fau", :executable?
   end
 end
 EOF

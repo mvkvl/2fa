@@ -22,8 +22,33 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 need_cmd curl
-need_cmd jq
-need_cmd sha256sum
+# jq на Linux-образах есть; на macOS-раннере допускается fallback на python3.
+# Сами фильтры — в release/ci/jq_compat.py (только когда jq недоступен).
+if ! command -v jq >/dev/null 2>&1; then
+  if command -v python3 >/dev/null 2>&1; then
+    jq() { python3 "$CI_DIR/jq_compat.py" "$@"; }
+  else
+    echo "s3: нужен jq или python3" >&2
+    exit 1
+  fi
+fi
+
+# Портативные sha256/размер: GNU coreutils на Linux, BSD-утилиты на macOS.
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+file_size() {
+  if stat -c %s "$1" >/dev/null 2>&1; then
+    stat -c %s "$1"
+  else
+    stat -f %z "$1"
+  fi
+}
 
 PROJECT="${PROJECT:-2fa}"
 RUN="${RUN:-$(run_id)}"
@@ -110,8 +135,8 @@ files_json() {
   [ $# -gt 0 ] || die "не переданы файлы"
   for f in "$@"; do
     [ -f "$f" ] || die "нет файла: $f"
-    size="$(stat -c %s "$f")"
-    sha="$(sha256sum "$f" | awk '{print $1}')"
+    size="$(file_size "$f")"
+    sha="$(file_sha256 "$f")"
     items+=("$(jq -nc --arg p "$f" --argjson s "$size" --arg h "$sha" \
       '{path:$p,size:$s,sha256:$h}')")
   done
@@ -168,8 +193,8 @@ verify_uploaded() {
   [ -n "$url" ] || die "verify: $key не найден в staging/signed"
   tmp="$(mktemp "${TMPDIR:-/tmp}/s3verify.XXXXXX")"
   presign_get "$url" "$tmp"
-  want="$(sha256sum "$rel" | awk '{print $1}')"
-  sha="$(sha256sum "$tmp" | awk '{print $1}')"
+  want="$(file_sha256 "$rel")"
+  sha="$(file_sha256 "$tmp")"
   rm -f "$tmp"
   [ "$sha" = "$want" ] || die "verify: sha256 не совпал для $rel ($sha != $want)"
 }

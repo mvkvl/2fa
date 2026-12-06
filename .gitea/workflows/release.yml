@@ -219,9 +219,107 @@ jobs:
           set -euo pipefail
           release/ci/upload.sh staging dist/*
 
+  build-gui-arm64:
+    runs-on: [gitea-gui-wails-arm64]
+    needs: [prepare]
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' }}
+    env:
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      DEB_VERSION: ${{ needs.prepare.outputs.deb_version }}
+      REV_APT: ${{ needs.prepare.outputs.rev_apt }}
+      RUN: ${{ needs.prepare.outputs.run }}
+      REPO_PUB_TOKEN_BUILD: ${{ secrets.REPO_PUB_TOKEN_BUILD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: tools
+        shell: bash
+        run: command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
+      - name: build GUI deb (arm64 cross)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p gui/build/bin
+          ( cd gui && GOARCH=arm64 CGO_ENABLED=1 go build -tags production -trimpath -buildvcs=false \
+              -ldflags "-s -w -buildid= -X main.version=$VERSION" -o build/bin/2fa-arm64 . )
+          BINARY=gui/build/bin/2fa-arm64 VERSION="$DEB_VERSION" \
+            DEB_VERSION="$DEB_VERSION-$REV_APT" ARCH=arm64 OUT=dist \
+            release/linux/make-deb.sh
+      - name: checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          ( cd dist && sha256sum ./*.deb > SHA256SUMS.arm64 )
+          cat dist/SHA256SUMS.arm64
+      - name: upload staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          release/ci/upload.sh staging dist/*
+
+  build-darwin-gui:
+    runs-on: [macos-arm64]
+    needs: [prepare]
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' }}
+    env:
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAP_VER: ${{ needs.prepare.outputs.tap_ver }}
+      RUN: ${{ needs.prepare.outputs.run }}
+      REPO_PUB_TOKEN_BUILD: ${{ secrets.REPO_PUB_TOKEN_BUILD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: check toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for c in go git tar; do
+            command -v "$c" >/dev/null 2>&1 || missing+=("$c")
+          done
+          # s3.sh работает через jq, на macOS допускается python3-fallback.
+          if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
+            missing+=("jq (или python3)")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "macOS-раннер: нет обязательных инструментов: ${missing[*]}" >&2
+            echo "Нужны Xcode CLT (clang), Go, git, tar и jq или python3. sudo/brew в job не выполняется." >&2
+            exit 1
+          fi
+          go version
+      - name: build GUI (darwin amd64 + arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            stage="dist/.stage-$arch"
+            rm -rf "$stage"; mkdir -p "$stage"
+            ( cd gui && GOOS=darwin GOARCH="$arch" CGO_ENABLED=1 \
+                MACOSX_DEPLOYMENT_TARGET=12.0 \
+                go build -tags production -trimpath -buildvcs=false \
+                  -ldflags "-s -w -buildid= -X main.version=$VERSION" \
+                  -o "$ROOT/$stage/2fau" . )
+            tar -czf "dist/2fa-gui-$TAP_VER-darwin-$arch.tar.gz" -C "$stage" 2fau
+            rm -rf "$stage"
+          done
+          if command -v sha256sum >/dev/null 2>&1; then SHA=sha256sum; else SHA="shasum -a 256"; fi
+          ( cd dist && for f in 2fa-gui-*.tar.gz; do $SHA "$f" > "$f.sha256"; done )
+          ls -l dist
+      - name: upload staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          release/ci/upload.sh staging dist/*
+
   sign-apt:
     runs-on: [gitea-go]
-    needs: [prepare, build]
+    needs: [prepare, build, build-gui-arm64, build-darwin-gui]
     if: ${{ needs.prepare.outputs.do_publish == 'true' }}
     environment: signing
     env:
@@ -246,7 +344,13 @@ jobs:
         run: |
           set -euo pipefail
           release/ci/s3.sh fetch staging staging
-          ( cd staging/dist && sha256sum -c SHA256SUMS )
+          cd staging/dist
+          for f in SHA256SUMS SHA256SUMS.*; do
+            if [ -e "$f" ]; then sha256sum -c "$f"; fi
+          done
+          for f in *.sha256; do
+            if [ -e "$f" ]; then sha256sum -c "$f"; fi
+          done
       - name: build apt indexes
         shell: bash
         run: |
@@ -359,7 +463,7 @@ jobs:
 
   tap:
     runs-on: [gitea-apk]
-    needs: [prepare, build]
+    needs: [prepare, build, build-darwin-gui]
     if: ${{ needs.prepare.outputs.do_publish == 'true' && needs.prepare.outputs.channel == 'stable' }}
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -388,18 +492,9 @@ jobs:
           rm -rf release/tap/dist; mkdir -p release/tap/dist
           cp staging/dist/2fa-"$TAP_VER"-darwin-*.tar.gz release/tap/dist/
           cp staging/dist/2fa-"$TAP_VER"-darwin-*.tar.gz.sha256 release/tap/dist/
-          with_gui=0
-          base="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION}"
-          for arch in amd64 arm64; do
-            out="2fa-gui-${TAP_VER}-darwin-${arch}.tar.gz"
-            if curl -fsSL --retry 3 -o "release/tap/dist/$out" \
-                 "$base/2fa-gui_${VERSION}_darwin_${arch}.app.tar.gz"; then
-              ( cd release/tap/dist && sha256sum "$out" > "$out.sha256" )
-              with_gui=1
-            else
-              echo "GUI darwin $arch нет в GitHub Release — формула twofa-gui не обновится" >&2
-            fi
-          done
+          cp staging/dist/2fa-gui-"$TAP_VER"-darwin-*.tar.gz release/tap/dist/
+          cp staging/dist/2fa-gui-"$TAP_VER"-darwin-*.tar.gz.sha256 release/tap/dist/
+          ls -l release/tap/dist
       - name: upload signed tap
         shell: bash
         run: |
