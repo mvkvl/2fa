@@ -188,10 +188,6 @@ live) — для нового релиза меняется `R`, поэтому 
 Только вручную: Actions → `release` → **Run workflow**. На push и теги
 сборка не запускается — релиз это осознанное действие.
 
-Пайплайн не скачивает action'ы с GitHub: вместо `actions/checkout@v4`
-каждый job делает `git fetch` из Gitea по встроенному `GITEA_TOKEN`.
-Новые шаги пишите так же — внешние `uses:` не добавляйте.
-
 | Вход | Значение |
 |---|---|
 | `channel` | `unstable` (по умолчанию) или `stable` |
@@ -205,6 +201,14 @@ Guard канала: `stable` требует `ref` = `master` или тег `vX.Y
 `fix/*`, `chore/*`, `refactor/*`. Несовпадение падает в `prepare`.
 
 `schedule` (еженедельно) выполняет только `prune`.
+
+### Actions из Gitea, не с GitHub
+
+Workflow использует `actions/checkout@v4`, но Gitea должен брать его из
+собственного инстанса: `[actions] DEFAULT_ACTIONS_URL = self` в `app.ini`.
+Перед первым запуском в Gitea должны быть импортированы репозитории
+`actions/checkout` (и другие используемые actions) — обычным импортом, без
+режима зеркала, публичные. Ничего с GitHub во время сборки не скачивается.
 
 Локально (dry-run, без сети):
 
