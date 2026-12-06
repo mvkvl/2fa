@@ -48,7 +48,8 @@ ln -sf "$SRCDEST/2fa-$VERSION.tar.gz" "$PKGDIR/2fa-$VERSION.tar.gz"
     go build -trimpath -buildvcs=false \
       -ldflags "-s -w -buildid= -X main.version=$VERSION" \
       -o "$WORK/2fa-host" .)
-"$WORK/2fa-host" docs --format man > "$PKGDIR/2fa.1"
+# abuild postcheck требует сжатые man-страницы.
+"$WORK/2fa-host" docs --format man | gzip -9n > "$PKGDIR/2fa.1.gz"
 
 (
   cd "$PKGDIR"

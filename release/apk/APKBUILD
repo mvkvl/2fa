@@ -29,7 +29,7 @@ package() {
 			-ldflags "-s -w -buildid= -X main.version=$pkgver" \
 			-o "$pkgdir/usr/bin/2fa" .
 
-	install -Dm644 "$startdir/2fa.1" "$pkgdir/usr/share/man/man1/2fa.1"
+	install -Dm644 "$startdir/2fa.1.gz" "$pkgdir/usr/share/man/man1/2fa.1.gz"
 	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }
