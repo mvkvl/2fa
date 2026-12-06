@@ -476,6 +476,7 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAP_VER: ${{ needs.prepare.outputs.tap_ver }}
       RUN: ${{ needs.prepare.outputs.run }}
+      REPO_PUB_TOKEN_SIGN: ${{ secrets.REPO_PUB_TOKEN_SIGN }}
       REPO_PUB_TOKEN_PUBLISH: ${{ secrets.REPO_PUB_TOKEN_PUBLISH }}
       TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
       TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-ws/homebrew-tap' }}
