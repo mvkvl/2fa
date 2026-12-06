@@ -50,7 +50,19 @@ release/keys/            (в .gitignore, кроме README и generate.sh)
 | `REPO_GPG_KEY` | base64 содержимого `slink.asc` |
 | `APK_SIGN_KEY` | base64 содержимого `slink-apk.rsa` |
 
-Взять из `secrets.env`:
+Взять из `secrets.env` или скопировать прямо из приватных файлов:
+
+```bash
+./to-gitea.sh --gpg    # REPO_GPG_KEY из slink.asc
+./to-gitea.sh --apk    # APK_SIGN_KEY из slink-apk.rsa
+./to-gitea.sh --both   # по очереди, с паузой между ними
+```
+
+Скрипт кодирует base64 без переносов и кладёт в буфер обмена
+(`pbcopy`, `wl-copy`, `xclip`, `xsel`). Значение не печатается в терминал.
+Для вывода в файл — `./to-gitea.sh --gpg --print > /tmp/repo_gpg.b64`.
+
+То же из `secrets.env`:
 
 ```bash
 grep '^REPO_GPG_KEY=' secrets.env | cut -d= -f2- | pbcopy   # macOS

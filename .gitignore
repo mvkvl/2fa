@@ -6,6 +6,7 @@ __example__/
 release/keys/*
 !release/keys/README.md
 !release/keys/generate.sh
+!release/keys/to-gitea.sh
 release/dist/
 release/.work/
 release/apt/pool/
