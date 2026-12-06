@@ -185,22 +185,22 @@ live) — для нового релиза меняется `R`, поэтому 
 
 ## 7. Запуск
 
-Автоматически:
-
-- push в `master` (stable), `develop`/`feature/*`/`fix/*`/`chore/*`/
-  `refactor/*` (unstable);
-- push тега `v*` (stable, `VERSION` обязан совпасть с тегом);
-- `schedule` — еженедельный prune.
-
-Вручную (Actions → `release` → Run workflow):
+Только вручную: Actions → `release` → **Run workflow**. На push и теги
+сборка не запускается — релиз это осознанное действие.
 
 | Вход | Значение |
 |---|---|
-| `channel` | `stable` или `unstable` |
-| `ref` | ветка/тег; пусто — текущий |
+| `channel` | `unstable` (по умолчанию) или `stable` |
+| `ref` | ветка/тег; пусто — ветка, из которой запущен workflow |
 | `rev` | переопределить `R` (оба репозитория) |
 | `publish` | `false` — только сборка, без sign/publish/tap |
 | `task` | `release` или `prune` |
+
+Guard канала: `stable` требует `ref` = `master` или тег `vX.Y.Z`
+(`VERSION` обязан совпасть с тегом); `unstable` — `develop`, `feature/*`,
+`fix/*`, `chore/*`, `refactor/*`. Несовпадение падает в `prepare`.
+
+`schedule` (еженедельно) выполняет только `prune`.
 
 Локально (dry-run, без сети):
 

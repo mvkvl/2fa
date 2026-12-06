@@ -1,28 +1,20 @@
 name: release
 
-# Stable: тег v* / ветка master. Unstable: develop, feature/*, fix/*, chore/*,
-# refactor/*. Артефакты идут через S3 + repo-pub (никаких rsync/ssh и Gitea
-# Packages). Ручной запуск: workflow_dispatch с channel/ref/rev/publish.
+# Запуск только вручную: кнопка Run workflow с параметрами (как в wirescale).
+# На push/теги ничего не собирается — релиз это осознанное действие.
+# Stable: ref = master или тег vX.Y.Z. Unstable: develop, feature/*, fix/*,
+# chore/*, refactor/*. Артефакты идут через S3 + repo-pub (без rsync/ssh и
+# Gitea Packages). Еженедельный schedule выполняет только prune.
 on:
-  push:
-    branches:
-      - master
-      - develop
-      - 'feature/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'refactor/**'
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       channel:
-        description: 'канал'
+        description: 'канал (stable — master или тег, unstable — рабочая ветка)'
         type: choice
         options: [stable, unstable]
-        default: stable
+        default: unstable
       ref:
-        description: 'git ref (ветка/тег); пусто — текущий'
+        description: 'git ref (ветка/тег); пусто — ветка запуска'
         required: false
         default: ''
       rev:
