@@ -14,6 +14,17 @@ REV="${REV:-1}"
 OUT="${OUT:-$REL_ROOT/dist}"
 KEY="${HOME}/.abuild/$APK_KEY_NAME"
 [ -f "$KEY" ] || { echo "нет ключа abuild: $KEY (запусти import-secrets.sh --apk)" >&2; exit 1; }
+
+# abuild в конце (`abuild -P`) строит индекс через apk index и проверяет
+# подписи пакетов по /etc/apk/keys. Публичный ключ туда кладёт `abuild-keygen -i`;
+# import-secrets.sh кладёт его только в ~/.abuild, поэтому доустанавливаем.
+PUB="$KEY.pub"
+[ -f "$PUB" ] || { echo "нет публичного ключа abuild: $PUB" >&2; exit 1; }
+trusted="/etc/apk/keys/$(basename "$KEY").pub"
+if [ ! -f "$trusted" ]; then
+  sudo -n install -Dm644 "$PUB" "$trusted" 2>/dev/null ||
+    { echo "не удалось положить $PUB в /etc/apk/keys (нужен root/sudo)" >&2; exit 1; }
+fi
 export PACKAGER="${PACKAGER:-2fa <repo@2fa.invalid>}"
 mkdir -p "$OUT"
 
