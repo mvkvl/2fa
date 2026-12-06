@@ -61,10 +61,20 @@ jobs:
       INPUT_PUBLISH: ${{ inputs.publish }}
       REPO_PUB_TOKEN_PUBLISH: ${{ secrets.REPO_PUB_TOKEN_PUBLISH }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          fetch-depth: 0
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ inputs.ref || github.ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: |
@@ -172,9 +182,20 @@ jobs:
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_BUILD: ${{ secrets.REPO_PUB_TOKEN_BUILD }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
@@ -223,9 +244,20 @@ jobs:
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_BUILD: ${{ secrets.REPO_PUB_TOKEN_BUILD }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
@@ -262,9 +294,20 @@ jobs:
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_BUILD: ${{ secrets.REPO_PUB_TOKEN_BUILD }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: toolchain paths
         shell: bash
         run: |
@@ -338,9 +381,20 @@ jobs:
       REPO_PUB_TOKEN_SIGN: ${{ secrets.REPO_PUB_TOKEN_SIGN }}
       REPO_GPG_KEY: ${{ secrets.REPO_GPG_KEY }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: |
@@ -382,9 +436,20 @@ jobs:
       REPO_PUB_TOKEN_SIGN: ${{ secrets.REPO_PUB_TOKEN_SIGN }}
       APK_SIGN_KEY: ${{ secrets.APK_SIGN_KEY }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: command -v jq >/dev/null || sudo apk add --no-cache jq
@@ -415,9 +480,20 @@ jobs:
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_PUBLISH: ${{ secrets.REPO_PUB_TOKEN_PUBLISH }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: |
@@ -481,9 +557,20 @@ jobs:
       TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
       TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-ws/homebrew-tap' }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ needs.prepare.outputs.git_ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: command -v jq >/dev/null || sudo apk add --no-cache jq
@@ -557,7 +644,20 @@ jobs:
       KEEP_PREV_VERS: '2'
       REPO_PUB_TOKEN_PRUNE: ${{ secrets.REPO_PUB_TOKEN_PRUNE }}
     steps:
-      - uses: actions/checkout@v4
+      - name: checkout
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          server="${GITHUB_SERVER_URL:-http://git.slink.ws}"
+          server="${server#*://}"
+          server="${server%/}"
+          url="http://oauth2:${GITEA_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git init -q "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 "$url" "$REF"
+          git -C "$GITHUB_WORKSPACE" checkout -q --detach FETCH_HEAD
       - name: tools
         shell: bash
         run: command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
