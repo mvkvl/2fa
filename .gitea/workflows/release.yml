@@ -265,6 +265,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.git_ref }}
+      - name: toolchain paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          # launchd-агент раннера не видит PATH из ~/.zprofile (brew, asdf, mise).
+          # Спрашиваем login shell пользователя и добавляем каталог go в PATH джобы.
+          go_bin="$(/bin/bash -lc 'command -v go' 2>/dev/null || true)"
+          [ -n "$go_bin" ] || go_bin="$(command -v go 2>/dev/null || true)"
+          if [ -z "$go_bin" ]; then
+            for d in /usr/local/go/bin /opt/homebrew/bin /opt/homebrew/opt/go/bin "$HOME/go/bin"; do
+              if [ -x "$d/go" ]; then go_bin="$d/go"; break; fi
+            done
+          fi
+          [ -n "$go_bin" ] || { echo "go не найден ни в PATH, ни в login shell, ни в стандартных каталогах" >&2; exit 1; }
+          echo "go: $go_bin ($("$go_bin" version))"
+          echo "PATH=$(dirname "$go_bin"):$PATH" >> "$GITHUB_ENV"
       - name: check toolchain
         shell: bash
         run: |
