@@ -168,7 +168,7 @@ jobs:
           echo "channel=$channel version=$version rev_apt=$rev_apt rev_apk=$rev_apk run=$run publish=$do_publish"
 
   build:
-    runs-on: [2fa-linux]
+    runs-on: [gitea-gui-wails]
     needs: [prepare]
     if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' }}
     env:
@@ -220,7 +220,7 @@ jobs:
           release/ci/upload.sh staging dist/*
 
   sign-apt:
-    runs-on: [2fa-linux]
+    runs-on: [gitea-go]
     needs: [prepare, build]
     if: ${{ needs.prepare.outputs.do_publish == 'true' }}
     environment: signing
@@ -260,7 +260,7 @@ jobs:
           UPLOAD_BASE="$PWD" ../release/ci/upload.sh signed apt $(find apt -type f)
 
   build-apk:
-    runs-on: [2fa-apk]
+    runs-on: [gitea-apk]
     needs: [prepare, build]
     if: ${{ needs.prepare.result == 'success' }}
     env:
@@ -296,7 +296,7 @@ jobs:
           UPLOAD_BASE="$PWD" ../release/ci/upload.sh signed apk $(find apk -type f)
 
   publish:
-    runs-on: [linux-lite]
+    runs-on: [gitea-go]
     needs: [prepare, sign-apt, build-apk]
     if: ${{ needs.prepare.outputs.do_publish == 'true' }}
     env:
@@ -358,7 +358,7 @@ jobs:
           ls -l "$tmp/dl"
 
   tap:
-    runs-on: [linux-lite]
+    runs-on: [gitea-apk]
     needs: [prepare, build]
     if: ${{ needs.prepare.outputs.do_publish == 'true' && needs.prepare.outputs.channel == 'stable' }}
     env:
@@ -374,7 +374,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.git_ref }}
       - name: tools
         shell: bash
-        run: command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq jq; }
+        run: command -v jq >/dev/null || sudo apk add --no-cache jq
       - name: fetch darwin staging
         shell: bash
         run: |

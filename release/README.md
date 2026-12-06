@@ -119,16 +119,19 @@ release/
 
 ## 5. Метки раннеров
 
-Сборка идёт в builder-образах (`release/builder/`), ключи в образ не входят:
+Сборка идёт в общих builder-образах из корня инфраструктурного репозитория
+(`builder/`), ключи в образ не входят:
 
 ```
-2fa-linux:docker://cr.slink.ws/slink/2fa-builder-linux:1
-2fa-apk:docker://cr.slink.ws/slink/2fa-builder-apk:1
+gitea-gui-wails:docker://cr.slink.ws/builder/gitea-gui-wails:1
+gitea-go:docker://cr.slink.ws/builder/gitea-go:1
+gitea-apk:docker://cr.slink.ws/builder/gitea-apk:1
 ```
 
-`build`, `sign-apt` — `2fa-linux`; `build-apk` — `2fa-apk`; `prepare`,
-`publish`, `tap`, `prune` — `linux-lite` (нужны `curl`, `jq`, `gpg`,
-`apt-get`; `apk` для apk-smoke, иначе шаг пропускается с предупреждением).
+`build` — `gitea-gui-wails` (Go + GUI GTK4/WebKitGTK 6.0 + nodejs);
+`sign-apt`, `publish` — `gitea-go`; `build-apk`, `tap` — `gitea-apk` (Go +
+abuild); `prepare`, `prune` — `linux-lite` (нужны `curl`, `jq`, `apt-get`).
+Описание образов и пересборка — `builder/README.md`.
 `sign-apt` привязан к `environment: signing` — туда кладутся `REPO_GPG_KEY`
 и `REPO_PUB_TOKEN_SIGN`.
 
@@ -241,6 +244,6 @@ apk update && apk add 2fa && 2fa --version
   GitHub Release; если их нет, формула `twofa-gui` не обновляется.
 - GUI Linux — только amd64 (cgo/GTK4/WebKitGTK); arm64 требует отдельной
   кросс-сборки.
-- `publish` выполняет smoke на `linux-lite`; если на раннере нет `apk`,
+- `publish` выполняет smoke на `gitea-go` (debian, без `apk`), поэтому
   apk-smoke пропускается с предупреждением (apt-smoke и `gpg --verify` идут
   всегда).
