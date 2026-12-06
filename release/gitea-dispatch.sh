@@ -29,9 +29,9 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 
-echo "dispatch: publish.yml @ master, tag=$TAG"
+echo "dispatch: release.yml @ master, tag=$TAG"
 curl -fsS -X POST -H "Authorization: token $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d "{\"ref\":\"master\",\"inputs\":{\"tag\":\"$TAG\",\"publish\":\"true\",\"with_gui\":\"true\"}}" \
-  "$api/actions/workflows/publish.yml/dispatches" >/dev/null
+  -d "{\"ref\":\"master\",\"inputs\":{\"channel\":\"stable\",\"ref\":\"$TAG\",\"rev\":\"\",\"publish\":\"true\"}}" \
+  "$api/actions/workflows/release.yml/dispatches" >/dev/null
 echo "запущено: $GITEA_URL/$REPO/actions"

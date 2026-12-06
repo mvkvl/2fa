@@ -1,229 +1,209 @@
 # Релизы 2fa
 
-Здесь лежит вся релизная обвязка: сборка пакетов, подпись и публикация
-apt/apk/Homebrew-tap на публичный статический сервер.
+Релизная обвязка: сборка пакетов, подпись и публикация `apt` / `apk` /
+Homebrew-tap в S3 через сервис `repo-pub`. Никакого `rsync`/`ssh` и Gitea
+Packages: каждый джоб читает и пишет только S3 по presigned URL, а `repo-pub`
+выдаёт планы загрузки, публикует и чистит.
 
-Схема из двух этапов:
+```
+prepare → build ─┬→ sign-apt  ─┐
+                 ├→ build-apk ─┼→ publish → smoke
+                 └→ (build darwin tarballs)
+                               └→ tap (только stable)
+prune (schedule / workflow_dispatch)
+```
 
-1. **GitHub Actions** собирает GitHub Release: CLI для Linux/macOS/Windows,
-   GUI для Linux/macOS/Windows, `SHA256SUMS`.
-2. **Gitea Actions** (репозиторий-зеркало) собирает Linux-пакеты и публикует
-   их на сервер `repo.slink.ws`:
-   - apt: CLI `2fa` (amd64/arm64) + GUI `2fa-gui` (amd64);
-   - apk: CLI `2fa` (x86_64/aarch64), без GUI;
-   - Homebrew tap: формулы `twofa` и `twofa-gui` для macOS.
+## 1. Раскладка и доступ
 
-Почему два этапа: GitHub-hosted runners не видят приватный `git.slink.ws`
-(192.168.90.250), а Gitea-раннеры не собирают macOS/Windows GUI. Поэтому
-GitHub делает кросс-платформенные артефакты, а Gitea — Linux-пакеты и
-публикацию.
+Bucket `slink-artifacts`, префиксы:
 
-## Структура
+```
+staging/2fa/<run>/...        сырые артефакты build-джобы (lifecycle 14 дней)
+signed/2fa/<run>/<repo>/...  подписанные, вход для publish
+live/2fa/<repo>/...          публичное, иммутабельно
+```
+
+`<run>` = `<run_number>-<sha7>`; `<repo>` = `apt` | `apk` | `tap`.
+
+Публичное чтение — по bucket policy только `live/*`:
+
+```
+https://firsts3.ru/slink-artifacts/live/2fa/apt/...
+https://firsts3.ru/slink-artifacts/live/2fa/apk/...
+https://firsts3.ru/slink-artifacts/live/2fa/tap/...
+```
+
+База вынесена в `ARTIFACTS_BASE_URL` (`release/settings.env`), а `APT_BASE_URL`
+/ `APK_BASE_URL` / `TAP_BASE_URL` — производные. Когда появятся домены
+`apt.slink.ws`/`apk.slink.ws`, достаточно переопределить их переменными, код
+менять не нужно.
+
+`repo-pub` (`REPO_PUB_URL`, по умолчанию `https://repo.slink.ws`) принимает
+`Authorization: Bearer <token>` и умеет:
+
+| Метод | Роль | Что |
+|---|---|---|
+| `POST /v1/upload-plan` | build (staging), sign (signed) | presigned PUT |
+| `POST /v1/download-plan` | sign, publish | presigned GET |
+| `POST /v1/publish` | publish | `signed/<run>/<repo>/*` → `live/2fa/<repo>/*`, индексы последними |
+| `POST /v1/list` | publish, prune | листинг `live/2fa/...` |
+| `POST /v1/delete` | prune | удаление версий под `live/2fa/...` |
+
+## 2. Каналы и версии
+
+| Канал | Ветки / ref | apt suite | deb | apk | tap |
+|---|---|---|---|---|---|
+| stable | `master`, тег `v*` | `stable` | `X.Y.Z-R` | `X.Y.Z` + `pkgrel=R` | публикуется |
+| unstable | `develop`, `feature/*`, `fix/*`, `chore/*`, `refactor/*` | `unstable` | `X.Y.Z~dev-R` | `X.Y.Z` + `pkgrel=R` | не публикуется |
+
+Guard в `prepare` падает до сборки, если ветка не соответствует каналу.
+`VERSION` обязан совпадать с тегом для stable (`v0.1.0` ↔ `0.1.0`); для
+unstable версия берётся из `VERSION`.
+
+`R` — максимальная существующая ревизия этой версии + 1. Считается в
+`prepare` до сборки: `POST /v1/list` по `live/2fa/apt/pool/<suite>/` и
+`live/2fa/apk/<suite>/`, разбор имён `2fa_X.Y.Z-R_*.deb` и
+`2fa-X.Y.Z-rR-*.apk`. rev для apt и apk считается раздельно (`rev_apt`,
+`rev_apk`); вход `rev` переопределяет оба.
+
+`~dev` сортируется ниже стабильной версии: stable-хост увидит апгрейд до
+stable, а unstable-версию — никогда.
+
+## 3. Файлы
 
 ```
 release/
-  settings.env          единая конфигурация (хост, пути, URL, имена пакетов)
-  ci/                   сборка и публикация
-    common.sh
-    import-secrets.sh
-    pkgs.sh             Gitea Packages Generic — обмен артефактами между jobs
-                        (2fa-release-deb/darwin/apk)
-    build-deb.sh
-    build-darwin.sh
-    build-apk.sh
-    publish-apt.sh
-    publish-apk.sh
-    publish-tap.sh
-  apt/index.sh          серверный индексатор apt (2fa-apt-index)
-  apk/index.sh          серверный индексатор apk (2fa-apk-index)
-  apk/APKBUILD
-  tap/                  генерация формул и серверная ротация (2fa-prune-tap)
-  linux/                .desktop и сборка GUI .deb
-  macos/make-app.sh     .app + icns + ad-hoc подпись
-  keys/generate.sh      генерация SSH/GPG/APK-ключей
-  server/               установка серверных скриптов и Caddy
-  gitea-dispatch.sh     mirror-sync + workflow_dispatch в Gitea
+  settings.env          адреса, каналы, раскладка (без секретов)
+  ci/
+    common.sh           версия, канал, run id, maxrev
+    s3.sh               curl+jq обёртка repo-pub (plan/upload/fetch/publish/list/delete)
+    upload.sh           sha256 + s3.sh upload
+    apt-index.sh        Packages/Release + gpg-подпись → дерево apt/
+    apk-index.sh        merge APKINDEX + abuild-sign → дерево apk/
+    prune.sh            ротация live по KEEP_CUR_REVS / KEEP_PREV_VERS
+    import-secrets.sh   ключи подписи Gitea → FS джобы (--gpg / --apk)
+    build-deb.sh        CLI deb amd64/arm64
+    build-darwin.sh     CLI tar.gz darwin amd64/arm64
+    build-apk.sh        Alpine .apk x86_64/aarch64 (подпись abuild)
+  linux/make-deb.sh     GUI deb (amd64)
+  apk/APKBUILD          рецепт Alpine
+  tap/                  формулы Homebrew
+.gitea/workflows/release.yml
 ```
 
-`settings.env` — единственное место, где меняются адреса и пути. Секретов в
-нём нет.
+## 4. Секреты и переменные
 
-## 1. Подготовка GitHub
+Секреты (Gitea → Settings → Secrets):
 
-Репозиторий: `mvkvl/2fa`, публичный. Нужен тег вида `v0.1.0`.
-
-Workflow `.github/workflows/release.yml` срабатывает на push тега `v*` или
-вручную (`workflow_dispatch`, вход `tag`). Он собирает:
-
-- CLI: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`,
-  `windows/amd64`, `windows/arm64`;
-- GUI Linux amd64: `.deb` и `.tar.gz`;
-- GUI macOS: `.app.zip` и `.app.tar.gz` для arm64/amd64, ad-hoc подпись;
-- GUI Windows amd64: `.zip`.
-
-Имена ассетов, на которые рассчитывает Gitea:
-
-```
-2fa_<VERSION>_<os>_<arch>.tar.gz|zip
-2fa-gui_<VERSION>-1_<arch>.deb
-2fa-gui_<VERSION>_linux_amd64.tar.gz
-2fa-gui_<VERSION>_darwin_<arch>.app.tar.gz
-2fa-gui_<VERSION>_darwin_<arch>.zip
-2fa-gui_<VERSION>_windows_amd64.zip
-SHA256SUMS
-```
-
-`VERSION` — тег без `v`; версия deb — `<VERSION>-1`.
-
-## 2. Подготовка Gitea
-
-Нужен репозиторий `mvkvl/2fa` в Gitea. Два варианта:
-
-- **pull mirror** GitHub → Gitea (как в примере `wirescale`). Push тега в
-  GitHub не запускает workflow в pull-mirror, поэтому публикация запускается
-  вручную через `workflow_dispatch` (см. `gitea-dispatch.sh`);
-- **обычный репозиторий**, куда вы пушите тег из GitHub. Тогда сработает
-  `on: push: tags: v*`.
-
-Включите Actions и создайте раннеры с метками:
-
-- `linux-lite` — prepare/publish-gate (лёгкие задачи);
-- `linux-cli` — сборка deb и darwin-архивов (Go, dpkg-deb);
-- `linux-apk` — Alpine-раннер с `abuild`, `apk`, `abuild-sign`; на нём же
-  выполняются публикации (нужны `rsync`, `gpg`, `curl`, `openssh-client`).
-
-Если метки отличаются, поправьте `runs-on` в `.gitea/workflows/publish.yml`.
-
-### Secrets
-
-| Секрет | Что это |
+| Секрет | Для чего |
 |---|---|
-| `PACKAGES_TOKEN` | Gitea PAT: `read:repository`, `write:package`. Нужен для Gitea Packages и клонирования приватного репозитория. |
-| `REPO_SSH_KEY` | base64 приватного SSH-ключа deploy-пользователя сервера. |
-| `REPO_GPG_KEY` | base64 приватного GPG-ключа `2fa-repo` (подпись apt). |
-| `APK_SIGN_KEY` | base64 приватного RSA-ключа `2fa-apk.rsa` (подпись apk). |
-| `TAP_GITHUB_TOKEN` | GitHub PAT с правом `contents:write` на tap-репозиторий. |
+| `REPO_PUB_TOKEN_BUILD` | presigned PUT в `staging` (build) |
+| `REPO_PUB_TOKEN_SIGN` | чтение staging, PUT в `signed` (sign) |
+| `REPO_PUB_TOKEN_PUBLISH` | `download-plan`, `publish`, `list` |
+| `REPO_PUB_TOKEN_PRUNE` | `list` + `delete` в `live` |
+| `REPO_GPG_KEY` | base64 приватного GPG-ключа `2fa-repo` (sign-apt) |
+| `APK_SIGN_KEY` | base64 приватного RSA для `.apk`/APKINDEX (build-apk) |
+| `TAP_GITHUB_TOKEN` | push в GitHub-репозиторий tap |
 
-### Переменные репозитория (vars)
+Переменные (vars), необязательные:
 
 | Переменная | По умолчанию |
 |---|---|
-| `REPO_SSH_PORT` | `22` |
+| `REPO_PUB_URL` | `https://repo.slink.ws` |
+| `ARTIFACTS_BASE_URL` | `https://firsts3.ru/slink-artifacts` |
 | `GITHUB_REPO` | `mvkvl/2fa` |
 | `TAP_REPO_SLUG` | `mvkvl/homebrew-tap` |
-| `PKG_OWNER` | `mvkvl` |
 
-`PACKAGES_TOKEN` можно не давать право на Actions: dispatch делает локальный
-скрипт с отдельным токеном.
+Токены и presigned URL передаются `curl` через конфиг на stdin, поэтому не
+попадают в argv. Ключи подписи есть только в sign-джобах; build их не видит.
 
-## 3. Сервер раздачи
+## 5. Метки раннеров
 
-Подразумевается хост `repo.slink.ws` (185.221.155.88) с публичными
-HTTP-алиасами:
+Сборка идёт в builder-образах (`release/builder/`), ключи в образ не входят:
 
-- `https://apt.slink.ws` → `/opt/2fa/apt`
-- `https://apk.slink.ws` → `/opt/2fa/apk`
-- `https://tap.slink.ws` → `/opt/2fa/tap`
-
-Если используется другой сервер/домены — поменяйте `REPO_HOST`, `*_DIR`,
-`*_BASE_URL` в `release/settings.env` и Caddyfile.
-
-Подробная установка — в `release/server/README.md`. Кратко:
-
-```bash
-# на сервере, от root
-useradd -m -s /bin/bash ci-2fa
-install -d -m 700 -o ci-2fa -g ci-2fa /home/ci-2fa/.ssh
-# добавить публичный ключ release/keys/2fa_deploy.pub в authorized_keys
-bash release/server/install.sh
+```
+2fa-linux:docker://cr.slink.ws/slink/2fa-builder-linux:1
+2fa-apk:docker://cr.slink.ws/slink/2fa-builder-apk:1
 ```
 
-Скрипт `install.sh` ставит `2fa-apt-index`, `2fa-apk-index`,
-`2fa-prune-tap` в `/usr/local/bin` и создаёт каталоги. Caddyfile — рядом,
-в `release/server/Caddyfile`.
+`build`, `sign-apt` — `2fa-linux`; `build-apk` — `2fa-apk`; `prepare`,
+`publish`, `tap`, `prune` — `linux-lite` (нужны `curl`, `jq`, `gpg`,
+`apt-get`; `apk` для apk-smoke, иначе шаг пропускается с предупреждением).
+`sign-apt` привязан к `environment: signing` — туда кладутся `REPO_GPG_KEY`
+и `REPO_PUB_TOKEN_SIGN`.
 
-## 4. Ключи
+## 6. Индексы
+
+Индексы собирает sign-джоба из уже опубликованного live-индекса + новых
+артефактов, без кэша архивов:
+
+- **apt** (`apt-index.sh`): раскладка `pool/<suite>/main/<letter>/<pkg>/`;
+  старый `dists/<suite>/main/binary-<arch>/Packages` берётся публичным GET
+  (404 = пусто), новые записи добавляются через `apt-ftparchive packages`,
+  затем `apt-ftparchive release` и подпись `Release.gpg` + `InRelease`.
+- **apk** (`apk-index.sh`): старый `APKINDEX.tar.gz` — публичным GET
+  (404 = пусто), записи с тем же `pkgver` заменяются, `apk index` поверх
+  распакованного индекса + новых `.apk`, подпись `abuild-sign`.
+
+`publish` копирует артефакты, затем индексы (`Packages*`, `Release*`,
+`APKINDEX*`) последними. Повторная публикация версии даёт 409 (иммутабельный
+live) — для нового релиза меняется `R`, поэтому имена файлов новые.
+
+## 7. Запуск
+
+Автоматически:
+
+- push в `master` (stable), `develop`/`feature/*`/`fix/*`/`chore/*`/
+  `refactor/*` (unstable);
+- push тега `v*` (stable, `VERSION` обязан совпасть с тегом);
+- `schedule` — еженедельный prune.
+
+Вручную (Actions → `release` → Run workflow):
+
+| Вход | Значение |
+|---|---|
+| `channel` | `stable` или `unstable` |
+| `ref` | ветка/тег; пусто — текущий |
+| `rev` | переопределить `R` (оба репозитория) |
+| `publish` | `false` — только сборка, без sign/publish/tap |
+| `task` | `release` или `prune` |
+
+Локально (dry-run, без сети):
 
 ```bash
-cd release
-./keys/generate.sh
+export DRY_RUN=1 RUN=42-abc1234
+release/ci/s3.sh plan staging dist/2fa_0.1.0-1_amd64.deb
+release/ci/s3.sh upload staging dist/2fa_0.1.0-1_amd64.deb
+release/ci/s3.sh publish apt
 ```
 
-Скрипт создаёт:
+## 8. Приватность и ротация
 
-- `release/keys/2fa_deploy` + `.pub` — SSH deploy-ключ;
-- `release/keys/gpg/` — GNUPGHOME с ключом `2fa-repo`;
-- `release/keys/2fa-repo.asc` / `.asc.pub` — приватный/публичный GPG;
-- `release/keys/2fa-apk.rsa` + `.pub` — RSA для apk;
-- `release/keys/secrets.env` — base64-значения для секретов Gitea.
+- `staging/*` истекает по lifecycle (14 дней); `live/*` не трогается.
+- `prune` (`KEEP_CUR_REVS=3`, `KEEP_PREV_VERS=2`): текущую версию храним в
+  трёх ревизиях, две предыдущие — по одной. Удаляются только артефакты
+  (`pool/**`, `*.apk`); индексы пересобирает следующий sign→publish.
+- Откат — повторный `publish` предыдущего подписанного run (если live не
+  пересекается) либо `delete` новой версии prune-токеном.
 
-Публичные ключи копируются в `release/apt/2fa-repo.gpg` и
-`release/apk/2fa-apk.rsa.pub`. Приватные файлы и `secrets.env` уже в
-`.gitignore` — не коммитьте их.
-
-Добавьте `release/keys/2fa_deploy.pub` в `authorized_keys` пользователя
-`ci-2fa` на сервере. Значения из `secrets.env` перенесите в Gitea Secrets.
-
-## 5. Homebrew tap
-
-Создайте публичный репозиторий `mvkvl/homebrew-tap` с каталогом `Formula/`.
-Токен `TAP_GITHUB_TOKEN` должен уметь пушить в него.
-
-Формулы:
-
-- `Formula/twofa.rb` — CLI, устанавливает бинарник `2fa`;
-- `Formula/twofa-gui.rb` — GUI, устанавливает `2fa.app` и обёртку
-  `2fa-gui`.
-
-Имя `twofa`, а не `2fa`, потому что Homebrew не умеет классы, начинающиеся
-с цифры. Пользователь ставит `brew install twofa`, а запускает `2fa`.
-
-## 6. Выпуск
-
-1. Убедитесь, что `VERSION` совпадает с будущим тегом (`0.1.0`).
-2. Смержите `develop` в `master` (релиз идёт с `master`).
-3. Поставьте тег и запушьте:
+## 9. Проверка установки
 
 ```bash
-git tag -a v0.1.0 -m "2fa 0.1.0"
-git push origin master
-git push origin v0.1.0
-```
-
-4. Дождитесь GitHub Release. Проверьте, что в релизе есть все ассеты.
-5. Запустите публикацию в Gitea:
-
-```bash
-export GITEA_TOKEN=...            # write:repository
-./release/gitea-dispatch.sh v0.1.0
-```
-
-или вручную: Actions → `publish` → Run workflow → `tag=v0.1.0`,
-`publish=true`, `with_gui=true`.
-
-Workflow можно перезапускать: build-джобы складывают артефакты в Gitea
-Packages `2fa-release-deb`, `2fa-release-darwin` и `2fa-release-apk`
-версии `<VERSION>-1` (через `pkgs.sh replace`), publish-джобы можно
-запускать по отдельности (`publish-apt`, `publish-apk`, `publish-tap`).
-
-## 7. Проверка
-
-```bash
-curl -fsS https://apt.slink.ws/dists/stable/Release | head
-curl -fsS https://apk.slink.ws/stable/x86_64/APKINDEX.tar.gz | tar -tzf - | head
-curl -fsS https://tap.slink.ws/2fa-0.1.0-darwin-arm64.tar.gz | tar -tzf - | head
+curl -fsS "$ARTIFACTS_BASE_URL/live/2fa/apt/dists/stable/Release" | head
+curl -fsS "$ARTIFACTS_BASE_URL/live/2fa/apk/stable/x86_64/APKINDEX.tar.gz" | tar -tzf - | head
 ```
 
 apt:
 
 ```bash
 docker run --rm -it ubuntu:24.04 bash
-# внутри:
-apt-get update
-apt-get install -y ca-certificates curl gnupg
+apt-get update && apt-get install -y ca-certificates curl gnupg
 install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://apt.slink.ws/2fa-repo.gpg > /etc/apt/keyrings/2fa-repo.gpg
-echo "deb [signed-by=/etc/apt/keyrings/2fa-repo.gpg] https://apt.slink.ws stable main" > /etc/apt/sources.list.d/2fa.list
+curl -fsSL https://firsts3.ru/slink-artifacts/live/2fa/apt/2fa-repo.gpg \
+  > /etc/apt/keyrings/2fa-repo.gpg
+echo "deb [signed-by=/etc/apt/keyrings/2fa-repo.gpg] \
+https://firsts3.ru/slink-artifacts/live/2fa/apt stable main" \
+  > /etc/apt/sources.list.d/2fa.list
 apt-get update && apt-get install -y 2fa && 2fa --version
 ```
 
@@ -231,44 +211,36 @@ apk:
 
 ```bash
 docker run --rm -it alpine:3.22 sh
-# внутри:
-wget -O /etc/apk/keys/2fa-apk.rsa.pub https://apk.slink.ws/2fa-apk.rsa.pub
-echo "https://apk.slink.ws/stable" >> /etc/apk/repositories
+wget -O /etc/apk/keys/2fa-apk.rsa.pub \
+  https://firsts3.ru/slink-artifacts/live/2fa/apk/2fa-apk.rsa.pub
+echo "https://firsts3.ru/slink-artifacts/live/2fa/apk/stable" >> /etc/apk/repositories
 apk update && apk add 2fa && 2fa --version
 ```
 
-Homebrew — на macOS:
+## 10. Legacy
 
-```bash
-brew tap mvkvl/tap
-brew install twofa
-2fa --version
-```
+Не удалено, но в новом пайплайне не используется:
 
-## 8. Если что-то сломалось
+- `release/apt/index.sh` (`2fa-apt-index`), `release/apk/index.sh`
+  (`2fa-apk-index`), `release/server/` — серверные индексаторы и Caddy для
+  старой схемы rsync/ssh;
+- `release/tap/prune.sh` (`2fa-prune-tap`) — серверная ротация tap-архивов;
+- `release/keys/generate.sh` — генерация ключей (SSH-часть устарела, нужны
+  только GPG и APK).
 
-- **В Gitea нет тега после mirror-sync.** Повторите `gitea-dispatch.sh`;
-  проверьте, что mirror синхронизирован и токен имеет `write:repository`.
-- **`PACKAGES_TOKEN` 401/403.** Проверьте срок и scopes: `read:repository`,
-  `write:package`.
-- **`Permission denied (publickey)`.** Проверьте `REPO_SSH_KEY`, пользователя
-  `ci-2fa`, порт `REPO_SSH_PORT`, `authorized_keys`.
-- **`gpg: no secret key`.** Секрет `REPO_GPG_KEY` должен быть base64
-  armored private key; `import-secrets.sh --gpg` импортирует его.
-- **`abuild: command not found` / `abuild-sign`.** Нужен Alpine-раннер с
-  `abuild`, `apk`, `abuild-sign`; ключ — `APK_SIGN_KEY`.
-- **`apt-ftparchive: command not found`.** На сервере установите `apt-utils`.
-- **`apk index` не найден.** На Debian/Ubuntu положите `apk.static` в PATH
-  (из Alpine) или используйте Alpine-хост.
-- **Homebrew не видит формулу.** Проверьте, что репозиторий называется
-  `homebrew-tap`, файлы лежат в `Formula/`, а классы — `Twofa`/`TwofaGui`.
+## 11. Известные ограничения
 
-## Ограничения
-
-- macOS-приложение подписано ad-hoc, без нотаризации Apple. Для распространения
-  без предупреждений Gatekeeper нужен Developer ID и нотаризация.
-- Windows GUI не подписан; SmartScreen может предупреждать.
-- Linux GUI собирается только для amd64. arm64 потребует отдельного
-  runner/кросс-сборки с GTK/WebKit.
-- apt/apk/tap публикуются независимо: атомарности между тремя репозиториями
-  нет. Если publish-джоба упала, её можно перезапустить.
+- `repo-pub` валидирует ключи по `[A-Za-z0-9._/+@-]` и пока не пропускает
+  `~`, поэтому загрузка unstable-дебов (`0.1.1~dev-R`) упрётся в отказ
+  `upload-plan`; нужен один символ в `keypath.allowedByte` (repo-pub).
+- `repo-pub` считает индексы (`Packages`, `Release`, `APKINDEX`) такими же
+  иммутабельными объектами, как артефакты, и вернёт 409 при обновлении
+  индекса во втором релизе. Ожидаемое поведение — перезапись индексов
+  (они и так перечислены «последними»); правка в `server.go` (repo-pub).
+- GUI macOS-архивы не собираются в Gitea (нет macOS-раннера) и берутся из
+  GitHub Release; если их нет, формула `twofa-gui` не обновляется.
+- GUI Linux — только amd64 (cgo/GTK4/WebKitGTK); arm64 требует отдельной
+  кросс-сборки.
+- `publish` выполняет smoke на `linux-lite`; если на раннере нет `apk`,
+  apk-smoke пропускается с предупреждением (apt-smoke и `gpg --verify` идут
+  всегда).

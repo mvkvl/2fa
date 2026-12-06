@@ -13,3 +13,7 @@ release/apk/*.apk
 release/tap/dist/
 release/apk/stage/
 release/apk/tmp/
+
+# релизные рабочие каталоги (CI sign/publish)
+/out/
+/staging/
