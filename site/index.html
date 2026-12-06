@@ -56,8 +56,8 @@
             <span class="panel-label">Debian / Ubuntu</span>
             <button class="copy" type="button" aria-label="Копировать" title="Копировать"><svg class="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><svg class="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
           </div>
-          <pre><code>curl -fsSL https://apt.slink.ws/2fa/slink.gpg | sudo gpg --dearmor -o /usr/share/keyrings/slink-2fa.gpg
-echo "deb [signed-by=/usr/share/keyrings/slink-2fa.gpg] https://apt.slink.ws/2fa stable main" | sudo tee /etc/apt/sources.list.d/slink-2fa.list
+          <pre><code>curl -fsSL https://apt.slink.ws/2fa/slink.gpg | sudo gpg --dearmor -o /usr/share/keyrings/slink.gpg
+echo "deb [signed-by=/usr/share/keyrings/slink.gpg] https://apt.slink.ws/2fa stable main" | sudo tee /etc/apt/sources.list.d/slink-2fa.list
 sudo apt update &amp;&amp; sudo apt install 2fa 2fa-gui</code></pre>
         </div>
         <div class="panel" id="panel-alpine" role="tabpanel" aria-labelledby="tab-alpine" tabindex="0" hidden>
