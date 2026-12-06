@@ -37,7 +37,7 @@ env:
   REPO_PUB_URL: ${{ vars.REPO_PUB_URL || 'https://repo.slink.ws' }}
   ARTIFACTS_BASE_URL: ${{ vars.ARTIFACTS_BASE_URL || 'https://firsts3.ru/slink-artifacts' }}
   GITHUB_REPO: ${{ vars.GITHUB_REPO || 'mvkvl/2fa' }}
-  TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-go/homebrew-tap' }}
+  TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-ws/homebrew-tap' }}
 
 jobs:
   prepare:
@@ -478,7 +478,7 @@ jobs:
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_PUBLISH: ${{ secrets.REPO_PUB_TOKEN_PUBLISH }}
       TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
-      TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-go/homebrew-tap' }}
+      TAP_REPO_SLUG: ${{ vars.TAP_REPO_SLUG || 'slink-ws/homebrew-tap' }}
     steps:
       - uses: actions/checkout@v4
         with:
