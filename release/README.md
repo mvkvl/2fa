@@ -110,6 +110,7 @@ release/
   tap/                  формулы Homebrew
 site/                    лендинг 2fa.slink.ws (index.html, style.css, app.js)
 .gitea/workflows/release.yml
+.gitea/workflows/site.yml   отдельная выкатка сайта (ручной запуск)
 ```
 
 ## 4. Секреты и переменные
@@ -218,6 +219,12 @@ gitea-apk:docker://cr.slink.ws/builder/gitea-apk:1
 Недоступный индекс оставляет значение пустым (в HTML отображается «—»).
 `DRY_RUN=1` печатает версии и целевые URL без запросов; `SITE_DIR` переопределяет
 каталог шаблонов (по умолчанию `<repo>/site`).
+
+Сайт можно выкатить отдельно, без релиза: Actions → `site` → **Run workflow**
+(`.gitea/workflows/site.yml`). Пайплайн запускает тот же `release/ci/site.sh`
+с `REPO_PUB_TOKEN_PUBLISH` и не собирает пакеты; вход `dry_run` печатает версии
+и URL без загрузки. Шаг `publish site` в `release.yml` сохранён — после релиза
+сайт обновляется автоматически.
 
 ## 7. Запуск
 
