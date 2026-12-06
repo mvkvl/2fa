@@ -276,7 +276,7 @@ jobs:
           if [ -z "$go_bin" ]; then
             for d in /usr/local/go/bin /opt/homebrew/bin /opt/homebrew/opt/go/bin \
                      /usr/local/opt/go/bin "$HOME/go/bin" "$HOME/.asdf/shims" \
-                     "$HOME/.local/share/mise/shims" "$HOME/.goenv/shims"; do
+                     "$HOME/.local/share/mise/shims" "$HOME/.goenv/bin" "$HOME/.goenv/shims"; do
               if [ -x "$d/go" ]; then go_bin="$d/go"; break; fi
             done
           fi
