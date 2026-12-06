@@ -3,7 +3,9 @@
 gui/build/bin/
 
 __example__/
-release/keys/
+release/keys/*
+!release/keys/README.md
+!release/keys/generate.sh
 release/dist/
 release/.work/
 release/apt/pool/
