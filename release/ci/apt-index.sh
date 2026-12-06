@@ -65,19 +65,32 @@ filter_arch() { # <arch> : stdin -> stanzas arch|all
   '
 }
 
-merge_packages() { # <existing> <new> <out>
-  awk '
+# merge_packages <existing> <new> <out> [filter] [allowlist]
+# filter=1 — из существующего индекса отбрасывать stanza, чей Filename
+# отсутствует в allowlist (файл удалён prune-ом). Новые записи не фильтруются.
+merge_packages() {
+  awk -v filter="${4:-0}" -v allowfile="${5:-}" '
     function field(rec, name,   n, i, lines) {
       n = split(rec, lines, "\n")
       for (i = 1; i <= n; i++)
         if (index(lines[i], name ": ") == 1) return substr(lines[i], length(name) + 3)
       return ""
     }
-    BEGIN { RS = ""; ORS = "\n\n" }
+    BEGIN {
+      # allowlist читаем построчно (RS="\n"), затем переключаемся на stanza-режим.
+      RS = "\n"
+      if (filter == 1) {
+        while ((getline line < allowfile) > 0) if (line != "") allowed[line] = 1
+        close(allowfile)
+      }
+      RS = ""; ORS = "\n\n"
+    }
     FILENAME == ARGV[1] {
+      fn = field($0, "Filename")
+      if (filter == 1 && !(fn in allowed)) next
       k = field($0, "Package") "|" field($0, "Version") "|" field($0, "Architecture")
       nk[k] = 1
-      nf[field($0, "Filename")] = 1
+      nf[fn] = 1
       new[++c] = $0
       next
     }
@@ -94,7 +107,20 @@ merge_packages() { # <existing> <new> <out>
   ' "$1" "$2" > "$3"
 }
 
-# 3. Packages на каждый arch: существующий live-индекс + новые записи.
+# 3. Список текущих live-файлов apt: по нему отбрасываем записи индекса на
+# артефакты, удалённые prune-ом. list — роль sign (ключи live/<p>/apt/pool/...).
+# Если list недоступен — предупреждаем и сохраняем прежнее поведение.
+LIVE_FILTER=0
+LIVE_ALLOW="$WORK/live-apt.rel"
+: > "$LIVE_ALLOW"
+if "$CI_DIR"/s3.sh list "live/$PROJECT/apt/" sign > "$WORK/live-apt.keys" 2>"$WORK/live-apt.err"; then
+  sed "s#^live/$PROJECT/apt/##" "$WORK/live-apt.keys" | grep -v '^$' > "$LIVE_ALLOW" || true
+  LIVE_FILTER=1
+else
+  echo "apt-index: не удалось получить live-список (фильтр удалённых записей выключен): $(cat "$WORK/live-apt.err" 2>/dev/null)" >&2
+fi
+
+# 4. Packages на каждый arch: существующий live-индекс + новые записи.
 for arch in $ARCHES; do
   outdir="$DISTS/main/binary-$arch"
   mkdir -p "$outdir"
@@ -105,11 +131,11 @@ for arch in $ARCHES; do
     echo "apt-index: $arch — существующий Packages не найден (404/ошибка), начинаю с пустого"
   fi
   filter_arch "$arch" < "$WORK/all.packages" > "$WORK/new-$arch.packages"
-  merge_packages "$existing" "$WORK/new-$arch.packages" "$outdir/Packages"
+  merge_packages "$existing" "$WORK/new-$arch.packages" "$outdir/Packages" "$LIVE_FILTER" "$LIVE_ALLOW"
   gzip -9n -c "$outdir/Packages" > "$outdir/Packages.gz"
 done
 
-# 4. Release: apt-ftparchive считает размеры и хэши Packages[.gz].
+# 5. Release: apt-ftparchive считает размеры и хэши Packages[.gz].
 ( cd "$DISTS" && apt-ftparchive \
     -o APT::FTPArchive::Release::Origin="2fa" \
     -o APT::FTPArchive::Release::Label="2fa" \
@@ -121,13 +147,13 @@ done
     release . > Release.tmp )
 mv "$DISTS/Release.tmp" "$DISTS/Release"
 
-# 5. Подпись Release.gpg (detached armor) и InRelease (clearsign).
+# 6. Подпись Release.gpg (detached armor) и InRelease (clearsign).
 gpg --batch --yes --armor --detach-sign -u "$GPG_KEY_ID" \
   -o "$DISTS/Release.gpg" "$DISTS/Release"
 gpg --batch --yes --clearsign -u "$GPG_KEY_ID" \
   -o "$DISTS/InRelease" "$DISTS/Release"
 
-# 6. Публичный ключ для клиентов.
+# 7. Публичный ключ для клиентов.
 gpg --batch --export "$GPG_KEY_ID" > "$APT/$GPG_KEY_ID.gpg" 2>/dev/null
 [ -s "$APT/$GPG_KEY_ID.gpg" ] || { echo "нет публичного ключа $GPG_KEY_ID" >&2; exit 1; }
 

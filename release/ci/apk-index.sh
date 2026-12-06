@@ -40,18 +40,38 @@ ROOT="$OUTDIR/apk"
 rm -rf "$ROOT"
 mkdir -p "$ROOT"
 
-filter_old() { # <pkgver> <old-index> : убрать записи P:pkg с тем же pkgver
-  awk -v pkg="$PKG" -v ver="$1" '
+# filter_old <pkgver> <old-index> <arch> <filter> <allowlist>
+# Убирает записи P:pkg с тем же pkgver (их пересоберёт apk index) и, если
+# filter=1, записи, чей .apk уже отсутствует в live/<suite>/<arch>/.
+filter_old() {
+  awk -v pkg="$PKG" -v ver="$1" -v arch="$3" -v filter="$4" -v allowfile="$5" '
     function f(rec, name,   n, i, lines) {
       n = split(rec, lines, "\n")
       for (i = 1; i <= n; i++)
         if (index(lines[i], name ":") == 1) return substr(lines[i], length(name) + 2)
       return ""
     }
-    BEGIN { RS = ""; ORS = "\n\n" }
+    BEGIN {
+      # allowlist читаем построчно (RS="\n"), затем переключаемся на stanza-режим.
+      RS = "\n"
+      if (filter == 1) {
+        while ((getline line < allowfile) > 0) if (line != "") allowed[line] = 1
+        close(allowfile)
+      }
+      RS = ""; ORS = "\n\n"
+    }
     {
-      if (f($0, "P") == pkg) {
-        base = f($0, "V")
+      p = f($0, "P")
+      v = f($0, "V")
+      if (filter == 1 && p != "") {
+        a = f($0, "A")
+        # Имя файла: <P>-<V>.apk или <P>-<V>-<arch>.apk (V уже содержит -rN).
+        f1 = p "-" v ".apk"
+        f2 = p "-" v "-" a ".apk"
+        if (!(f1 in allowed) && !(f2 in allowed)) next
+      }
+      if (p == pkg) {
+        base = v
         sub(/-r[0-9]+$/, "", base)
         if (base == ver) next
       }
@@ -77,6 +97,20 @@ for arch in $ARCHES; do
   fi
 
   work="$(mktemp -d)"
+
+  # Список текущих live-файлов этого arch: по нему отбрасываем записи
+  # APKINDEX на артефакты, удалённые prune-ом. list — роль sign.
+  # Если list недоступен — предупреждаем и сохраняем прежнее поведение.
+  live_allow="$work/live.list"
+  : > "$live_allow"
+  live_filter=0
+  if "$CI_DIR"/s3.sh list "live/$PROJECT/apk/$SUITE/$arch/" sign > "$work/live.keys" 2>"$work/live.err"; then
+    sed "s#^live/$PROJECT/apk/$SUITE/$arch/##" "$work/live.keys" | grep -v '^$' > "$live_allow" || true
+    live_filter=1
+  else
+    echo "apk-index: $arch — не удалось получить live-список (фильтр удалённых записей выключен): $(cat "$work/live.err" 2>/dev/null)" >&2
+  fi
+
   old=""
   url="$APK_BASE_URL/$SUITE/$arch/APKINDEX.tar.gz"
   if curl -fsS -m 60 -o "$work/old.tar.gz" "$url"; then
@@ -86,7 +120,7 @@ for arch in $ARCHES; do
       base="$(basename "$(find "$dir" -name "*-$arch.apk" | head -n1)")"
       pkgver="${base#"${PKG}"-}"
       pkgver="${pkgver%-r*}"
-      filter_old "$pkgver" "$work/APKINDEX" > "$work/APKINDEX.old"
+      filter_old "$pkgver" "$work/APKINDEX" "$arch" "$live_filter" "$live_allow" > "$work/APKINDEX.old"
       old="$work/APKINDEX.old"
     fi
   else

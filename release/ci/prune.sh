@@ -15,15 +15,18 @@ KEEP_CUR_REVS="${KEEP_CUR_REVS:-3}"
 KEEP_PREV_VERS="${KEEP_PREV_VERS:-2}"
 
 # keep_or_delete: stdin — строки pkg<TAB>ver<TAB>rev<TAB>key, вывод — ключи на удаление.
+# Единица ретенции — ревизия, а не файл: все архитектуры одной ревизии
+# сохраняются или удаляются вместе. Поэтому счётчик ревизий инкрементируется
+# только при смене номера ревизии, а не на каждой строке-файле.
 keep_or_delete() {
   sort -t $'\t' -k1,1 -k2,2Vr -k3,3nr | awk -F '\t' -v cur="$KEEP_CUR_REVS" -v prev="$KEEP_PREV_VERS" '
     {
-      pkg = $1; ver = $2; key = $4
-      if (pkg != cpkg) { cpkg = pkg; vrank = 0; rcount = 0; cver = "" }
-      if (ver != cver) { cver = ver; vrank++; rcount = 0 }
+      pkg = $1; ver = $2; rev = $3; key = $4
+      if (pkg != cpkg) { cpkg = pkg; vrank = 0; cver = ""; rcount = 0; crev = "" }
+      if (ver != cver) { cver = ver; vrank++; rcount = 0; crev = "" }
+      if (rev != crev) { crev = rev; rcount++ }
       if (vrank > prev + 1) { print key; next }
       limit = (vrank == 1) ? cur : 1
-      rcount++
       if (rcount > limit) print key
     }
   '
@@ -76,12 +79,19 @@ prune_apk() {
   "$CI_DIR"/s3.sh delete $doomed
 }
 
-for suite in $SUITES; do
-  prune_deb "$suite"
-done
-for suite in $APK_SUITES; do
-  for arch in $APK_ARCHES; do
-    prune_apk "$suite" "$arch"
+main() {
+  for suite in $SUITES; do
+    prune_deb "$suite"
   done
-done
-echo "prune: готово (KEEP_CUR_REVS=$KEEP_CUR_REVS KEEP_PREV_VERS=$KEEP_PREV_VERS)"
+  for suite in $APK_SUITES; do
+    for arch in $APK_ARCHES; do
+      prune_apk "$suite" "$arch"
+    done
+  done
+  echo "prune: готово (KEEP_CUR_REVS=$KEEP_CUR_REVS KEEP_PREV_VERS=$KEEP_PREV_VERS)"
+}
+
+# При source (например, из prune_test.sh) только определяем функции, main не запускаем.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

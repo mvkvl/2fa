@@ -7,7 +7,7 @@
 #   s3.sh download-plan <staging|signed> [prefix]
 #   s3.sh fetch <staging|signed> <destdir> [prefix]
 #   s3.sh publish <repo>
-#   s3.sh list <prefix> [publish|prune]
+#   s3.sh list <prefix> [publish|prune|sign]
 #   s3.sh delete <key>...
 #
 # env: PROJECT (2fa), RUN (или RUN_ID), REPO_PUB_URL,
@@ -99,14 +99,9 @@ require_download_role() {
   die "для чтения нужен REPO_PUB_TOKEN_SIGN или REPO_PUB_TOKEN_PUBLISH"
 }
 
-# api_post <path> <json> [outfile]
-api_post() {
+# api_call <path> <json> [outfile]: реальный POST к API (без учёта DRY_RUN).
+api_call() {
   local path="$1" body="$2" out="${3:-}"
-  if [ "$DRY_RUN" = 1 ]; then
-    printf 'DRY_RUN POST %s%s\n%s\n' "$REPO_PUB_URL" "$path" "$body" >&2
-    printf '{"dry_run":true,"files":[]}'
-    return 0
-  fi
   local req rc=0
   req="$(mktemp "${TMPDIR:-/tmp}/s3req.XXXXXX")"
   printf '%s' "$body" > "$req"
@@ -126,6 +121,18 @@ api_post() {
     echo "s3: запрос $path завершился ошибкой (curl rc=$rc)" >&2
     exit "$rc"
   fi
+}
+
+# api_post <path> <json> [outfile]: мутация (upload-plan/publish/delete).
+# В DRY_RUN печатает запрос и возвращает заглушку, ничего не отправляя.
+api_post() {
+  local path="$1" body="$2" out="${3:-}"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf 'DRY_RUN POST %s%s\n%s\n' "$REPO_PUB_URL" "$path" "$body" >&2
+    printf '{"dry_run":true,"files":[]}'
+    return 0
+  fi
+  api_call "$path" "$body" "$out"
 }
 
 # files_json <relpath>... — массив {path,size,sha256} для upload-plan.
@@ -299,7 +306,8 @@ cmd_publish() {
 cmd_list() {
   local prefix="${1:?prefix}" role="${2:-publish}" resp
   require_role "$role"
-  resp="$(api_post /v1/list "$(jq -nc --arg p "$prefix" '{prefix:$p}')")"
+  # list — чтение, поэтому DRY_RUN его не подменяет: запрос уходит в API всегда.
+  resp="$(api_call /v1/list "$(jq -nc --arg p "$prefix" '{prefix:$p}')")"
   printf '%s' "$resp" | jq -r '.objects[]?.key'
 }
 
