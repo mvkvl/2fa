@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2fa — TOTP-аутентификатор</title>
+<meta name="description" content="2fa — локальный TOTP-аутентификатор с CLI и GUI. Секреты хранятся и синхронизируются локально, без облака.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)">
+<script>
+(function () {
+  try {
+    var m = localStorage.getItem("2fa-theme");
+    if (m !== "light" && m !== "dark" && m !== "auto") m = "auto";
+    document.documentElement.setAttribute("data-theme", m);
+  } catch (e) {
+    document.documentElement.setAttribute("data-theme", "auto");
+  }
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site-header">
+    <a class="brand" href="#top">2fa</a>
+    <button id="theme" class="theme" type="button" aria-label="Тема: авто" title="Тема: авто">
+      <svg class="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>
+      <svg class="i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+      <svg class="i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </header>
+
+  <main id="top">
+
+    <section class="hero">
+      <h1>2fa</h1>
+      <p class="lede">TOTP-аутентификатор с CLI и GUI. Секреты хранятся и синхронизируются локально — без облака.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#install">Установить</a>
+        <a class="btn btn-ghost" href="https://github.com/mvkvl/2fa" rel="noopener">Исходники</a>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <h2>Установка</h2>
+      <div class="tabs" role="tablist" aria-label="Способ установки">
+        <button role="tab" id="tab-debian" aria-selected="true" aria-controls="panel-debian" tabindex="0">Debian/Ubuntu</button>
+        <button role="tab" id="tab-alpine" aria-selected="false" aria-controls="panel-alpine" tabindex="-1">Alpine</button>
+        <button role="tab" id="tab-macos" aria-selected="false" aria-controls="panel-macos" tabindex="-1">macOS</button>
+      </div>
+      <div class="panels">
+        <div class="panel" id="panel-debian" role="tabpanel" aria-labelledby="tab-debian" tabindex="0">
+          <div class="panel-bar">
+            <span class="panel-label">Debian / Ubuntu</span>
+            <button class="copy" type="button">копировать</button>
+          </div>
+          <pre><code>curl -fsSL https://apt.slink.ws/2fa/slink.gpg | sudo gpg --dearmor -o /usr/share/keyrings/slink-2fa.gpg
+echo "deb [signed-by=/usr/share/keyrings/slink-2fa.gpg] https://apt.slink.ws/2fa stable main" | sudo tee /etc/apt/sources.list.d/slink-2fa.list
+sudo apt update &amp;&amp; sudo apt install 2fa 2fa-gui</code></pre>
+        </div>
+        <div class="panel" id="panel-alpine" role="tabpanel" aria-labelledby="tab-alpine" tabindex="0" hidden>
+          <div class="panel-bar">
+            <span class="panel-label">Alpine</span>
+            <button class="copy" type="button">копировать</button>
+          </div>
+          <pre><code>wget -O /etc/apk/keys/slink-apk.rsa.pub https://apk.slink.ws/2fa/slink-apk.rsa.pub
+echo "https://apk.slink.ws/2fa/stable" &gt;&gt; /etc/apk/repositories
+apk update &amp;&amp; apk add 2fa</code></pre>
+        </div>
+        <div class="panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" tabindex="0" hidden>
+          <div class="panel-bar">
+            <span class="panel-label">macOS</span>
+            <button class="copy" type="button">копировать</button>
+          </div>
+          <pre><code>brew tap slink-ws/tap
+brew install twofa twofa-gui</code></pre>
+        </div>
+      </div>
+      <p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="versions" class="versions-section">
+      <h2>Версии</h2>
+      <p class="updated">Обновлено <span class="stamp">{{UPDATED_AT}}</span></p>
+      <div class="channels">
+        <article class="channel">
+          <h3>stable</h3>
+          <ul class="versions">
+            <li><span class="plat">Debian · Alpine</span> <span class="ver">{{STABLE_VERSION}}</span></li>
+            <li><span class="plat">macOS · brew</span> <span class="ver">{{TAP_VER}}</span></li>
+          </ul>
+          <p class="rev"><span>Сборка</span> <span class="ver">{{STABLE_REV}}</span></p>
+        </article>
+        <article class="channel">
+          <h3>unstable</h3>
+          <ul class="versions">
+            <li><span class="plat">Debian · Alpine</span> <span class="ver">{{UNSTABLE_VERSION}}</span></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <nav class="links" aria-label="Ссылки">
+      <a href="https://apt.slink.ws/2fa/">apt</a>
+      <a href="https://apk.slink.ws/2fa/">apk</a>
+      <a href="https://tap.slink.ws/2fa/">tap</a>
+      <a href="https://github.com/mvkvl/2fa">GitHub</a>
+      <a href="https://github.com/mvkvl/2fa/blob/main/LICENSE">MIT</a>
+    </nav>
+    <p class="fineprint">© 2026 mvkvl · MIT License</p>
+  </footer>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

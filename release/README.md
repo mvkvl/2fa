@@ -62,7 +62,7 @@ https://firsts3.ru/slink-artifacts/live/2fa/tap/...
 | `POST /v1/upload-plan` | build (staging), sign (signed) | presigned PUT |
 | `POST /v1/download-plan` | sign, publish | presigned GET |
 | `POST /v1/publish` | publish | `signed/<run>/<repo>/*` → `live/2fa/<repo>/*`, индексы последними |
-| `POST /v1/list` | publish, prune | листинг `live/2fa/...` |
+| `POST /v1/list` | publish, prune, sign | листинг `live/2fa/...` |
 | `POST /v1/delete` | prune | удаление версий под `live/2fa/...` |
 
 ## 2. Каналы и версии
@@ -96,6 +96,7 @@ release/
     common.sh           версия, канал, run id, maxrev
     s3.sh               curl+jq обёртка repo-pub (plan/upload/fetch/publish/list/delete)
     upload.sh           sha256 + s3.sh upload
+    site.sh             рендер версий из индексов + PUT /v1/site
     apt-index.sh        Packages/Release + gpg-подпись → дерево apt/
     apk-index.sh        merge APKINDEX + abuild-sign → дерево apk/
     prune.sh            ротация live по KEEP_CUR_REVS / KEEP_PREV_VERS
@@ -107,6 +108,7 @@ release/
   linux/make-deb.sh     GUI deb (ARCH=amd64|arm64)
   apk/APKBUILD          рецепт Alpine
   tap/                  формулы Homebrew
+site/                    лендинг 2fa.slink.ws (index.html, style.css, app.js)
 .gitea/workflows/release.yml
 ```
 
@@ -181,11 +183,38 @@ gitea-apk:docker://cr.slink.ws/builder/gitea-apk:1
   (404 = пусто), записи с тем же `pkgver` заменяются, `apk index` поверх
   распакованного индекса + новых `.apk`, подпись `abuild-sign`.
 
+Старые записи индекса, чей артефакт уже удалён `prune` из `live/`, при сборке
+отбрасываются: apt — по `Filename` против листинга `live/2fa/apt/`, apk — по
+имени `2fa-<V>[-<arch>].apk` против `live/2fa/apk/<suite>/<arch>/`. Листинг
+берётся `s3.sh list ... sign`; если он недоступен — предупреждение и прежнее
+слияние, без падения. Поэтому мёртвые записи не накапливаются и не дают 404
+на `apt-get download`/`apk fetch` старой версии.
+
 `publish` копирует артефакты, затем индексы (`Packages*`, `Release*`,
 `APKINDEX*`) последними. Объект, который уже лежит в `live` с теми же байтами
 (размер и MD5-ETag), пропускается — повтор того же `publish` это no-op.
 Конфликт (`409`) возникает только если на том же ключе лежат другие байты;
 для нового релиза всё равно меняется `R`, поэтому имена файлов новые.
+
+## 6.1 Сайт проекта
+
+После `publish` apt/apk (и для stable, и для unstable) job `publish` запускает
+`release/ci/site.sh`. Сайт — статические `site/index.html`, `site/style.css`,
+`site/app.js`; они грузятся в бакет `slink-sites` под ключом `2fa/<path>` через
+`PUT /v1/site` (роль/токен `publish`). Публично отдаётся на `https://2fa.slink.ws/`.
+
+Версии скрипт берёт из публичных индексов, а не из входов workflow:
+
+| Плейсхолдер | Источник |
+|---|---|
+| `{{STABLE_VERSION}}`, `{{STABLE_REV}}` | `apt.slink.ws/2fa/dists/stable/main/binary-amd64/Packages`, первая `Version: X.Y.Z-R` |
+| `{{UNSTABLE_VERSION}}` | то же для `dists/unstable` (например `0.1.0~dev-3`) |
+| `{{TAP_VER}}` | `tap.slink.ws/2fa/index.json`, самый свежий `2fa-gui-*-darwin-arm64.tar.gz`; fallback — env `TAP_VER` |
+| `{{UPDATED_AT}}` | `date -u` на момент рендера |
+
+Недоступный индекс оставляет значение пустым (в HTML отображается «—»).
+`DRY_RUN=1` печатает версии и целевые URL без запросов; `SITE_DIR` переопределяет
+каталог шаблонов (по умолчанию `<repo>/site`).
 
 ## 7. Запуск
 
@@ -227,8 +256,12 @@ release/ci/s3.sh publish apt
 
 - `staging/*` истекает по lifecycle (14 дней); `live/*` не трогается.
 - `prune` (`KEEP_CUR_REVS=3`, `KEEP_PREV_VERS=2`): текущую версию храним в
-  трёх ревизиях, две предыдущие — по одной. Удаляются только артефакты
-  (`pool/**`, `*.apk`); индексы пересобирает следующий sign→publish.
+  трёх ревизиях, две предыдущие — по одной. Единица ретенции — **ревизия**, а
+  не файл: все архитектуры выбранной ревизии сохраняются или удаляются вместе
+  (иначе остаётся половина ревизии и установка ломается на одном из архов).
+  Удаляются только артефакты (`pool/**`, `*.apk`); индексы prune не трогает —
+  их пересобирает следующий sign→publish, отбрасывая записи на отсутствующие
+  артефакты.
 - Откат — повторный `publish` предыдущего подписанного run (если live не
   пересекается) либо `delete` новой версии prune-токеном.
 
@@ -265,24 +298,19 @@ apk update && apk add 2fa && 2fa --version
 
 ## 10. Legacy
 
-Не удалено, но в новом пайплайне не используется:
+Серверные индексаторы и Caddy старой схемы rsync/ssh удалены
+(`release/apt/index.sh`, `release/apk/index.sh`, `release/server/`); индексы
+собирают `release/ci/apt-index.sh` и `release/ci/apk-index.sh`.
 
-- `release/apt/index.sh` (`2fa-apt-index`), `release/apk/index.sh`
-  (`2fa-apk-index`), `release/server/` — серверные индексаторы и Caddy для
-  старой схемы rsync/ssh;
-- `release/tap/prune.sh` (`2fa-prune-tap`) — серверная ротация tap-архивов;
+Осталось, но в новом пайплайне не используется:
+
+- `release/tap/prune.sh` (`2fa-prune-tap`) — серверная ротация tap-архивов
+  (tap не прунится: архивы мелкие и нужны формулам);
 - `release/keys/generate.sh` — генерация ключей (SSH-часть устарела, нужны
   только GPG и APK).
 
 ## 11. Известные ограничения
 
-- `repo-pub` валидирует ключи по `[A-Za-z0-9._/+@-]` и пока не пропускает
-  `~`, поэтому загрузка unstable-дебов (`0.1.1~dev-R`) упрётся в отказ
-  `upload-plan`; нужен один символ в `keypath.allowedByte` (repo-pub).
-- `repo-pub` считает индексы (`Packages`, `Release`, `APKINDEX`) такими же
-  иммутабельными объектами, как артефакты, и вернёт 409 при обновлении
-  индекса во втором релизе. Ожидаемое поведение — перезапись индексов
-  (они и так перечислены «последними»); правка в `server.go` (repo-pub).
 - GUI macOS-архивы собираются в Gitea на раннере `macos-arm64` (нативно, amd64 и
   arm64) и публикуются в `live/2fa/tap` как `tar.gz` с бинарником `2fau`.
   Формула `twofa-gui` ставит `2fau` через `bin.install` (не `.app`-бандл).

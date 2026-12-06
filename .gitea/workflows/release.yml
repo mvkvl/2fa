@@ -422,6 +422,8 @@ jobs:
     if: ${{ needs.prepare.outputs.do_publish == 'true' }}
     env:
       CHANNEL: ${{ needs.prepare.outputs.channel }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAP_VER: ${{ needs.prepare.outputs.tap_ver }}
       RUN: ${{ needs.prepare.outputs.run }}
       REPO_PUB_TOKEN_PUBLISH: ${{ secrets.REPO_PUB_TOKEN_PUBLISH }}
     steps:
@@ -439,6 +441,9 @@ jobs:
       - name: publish apk
         shell: bash
         run: release/ci/s3.sh publish apk
+      - name: publish site
+        shell: bash
+        run: release/ci/site.sh
       - name: smoke apt (gpg + apt-get download)
         shell: bash
         run: |
